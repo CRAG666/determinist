@@ -2,6 +2,7 @@ pub mod config;
 pub mod exec;
 pub mod files;
 pub mod graph;
+pub mod guard;
 pub mod mutate;
 pub mod session;
 pub mod state;
