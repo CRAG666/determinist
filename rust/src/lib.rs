@@ -2,6 +2,7 @@ pub mod checks;
 pub mod config;
 pub mod exec;
 pub mod files;
+pub mod gates;
 pub mod graph;
 pub mod guard;
 pub mod mutate;
