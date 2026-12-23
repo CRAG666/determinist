@@ -6,7 +6,7 @@ use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-use crate::mutate::{Rules, mutants};
+use crate::mutate::{Mutant, Rules, mutants};
 use crate::stamp;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -15,11 +15,13 @@ pub struct Outcome {
     pub count: usize,
 }
 
-struct Bug {
-    rel: PathBuf,
-    label: String,
-    original: String,
-    text: String,
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bug {
+    pub rel: PathBuf,
+    pub line: usize,
+    pub label: String,
+    pub original: String,
+    pub text: String,
 }
 
 pub fn seed(
@@ -31,62 +33,18 @@ pub fn seed(
     announce: &(dyn Fn(&str) + Sync),
     detected: &(dyn Fn(&Path) -> bool + Sync),
 ) -> io::Result<Outcome> {
-    clear(root)?;
-    let result = run(root, sources, rules, wanted, jobs, announce, detected);
-    let cleared = clear(root);
-    let outcome = result?;
-    cleared?;
-    Ok(outcome)
-}
-
-fn clear(root: &Path) -> io::Result<()> {
-    match fs::remove_dir_all(root.join(".det/copies")) {
-        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
-        _ => Ok(()),
-    }
-}
-
-fn run(
-    root: &Path,
-    sources: &[PathBuf],
-    rules: Rules,
-    wanted: &(dyn Fn(&Path) -> Option<BTreeSet<usize>> + Sync),
-    jobs: usize,
-    announce: &(dyn Fn(&str) + Sync),
-    detected: &(dyn Fn(&Path) -> bool + Sync),
-) -> io::Result<Outcome> {
-    let bugs = bugs(root, sources, rules, wanted)?;
-    if bugs.is_empty() {
-        return Ok(Outcome {
-            survivors: Vec::new(),
-            count: 0,
-        });
-    }
-    let workers = jobs.max(1).min(bugs.len());
-    let copies_dir = root.join(".det/copies");
-    for number in 0..workers {
-        make_copy(root, &copies_dir.join(number.to_string()))?;
-    }
-    let next = AtomicUsize::new(0);
-    let results: Vec<io::Result<Vec<(usize, bool)>>> = thread::scope(|scope| {
-        let handles: Vec<_> = (0..workers)
-            .map(|number| {
-                let copy = copies_dir.join(number.to_string());
-                let (bugs, next) = (&bugs, &next);
-                scope.spawn(move || work(&copy, bugs, next, announce, detected))
-            })
-            .collect();
-        handles
-            .into_iter()
-            .map(|handle| handle.join().unwrap())
-            .collect()
-    });
-    let mut flags = vec![true; bugs.len()];
-    for result in results {
-        for (index, found) in result? {
-            flags[index] = found;
-        }
-    }
+    let generate = |source: &Path, text: &str| {
+        let lines = wanted(source);
+        mutants(&suffix(source), text, rules, lines.as_ref())
+    };
+    let bugs = bugs(root, sources, &generate)?;
+    let flags = with_copies(root, jobs.max(1).min(bugs.len()), |copies| {
+        each(copies, bugs.len(), &|copy, index| {
+            let bug = &bugs[index];
+            announce(&bug.label);
+            seeded(copy, bug, &bug.original, || detected(copy))
+        })
+    })?;
     let survivors = bugs
         .iter()
         .zip(flags)
@@ -99,42 +57,121 @@ fn run(
     })
 }
 
-fn bugs(
+pub fn suffix(source: &Path) -> String {
+    source
+        .extension()
+        .map(|extension| format!(".{}", extension.to_string_lossy()))
+        .unwrap_or_default()
+}
+
+pub fn label(rel: &Path, mutant: &Mutant) -> String {
+    let changed = if mutant.changed.is_empty() {
+        "nothing"
+    } else {
+        mutant.changed.as_str()
+    };
+    format!(
+        "{}:{} `{}` → `{changed}`",
+        rel.display(),
+        mutant.line,
+        mutant.original
+    )
+}
+
+pub fn bugs(
     root: &Path,
     sources: &[PathBuf],
-    rules: Rules,
-    wanted: &(dyn Fn(&Path) -> Option<BTreeSet<usize>> + Sync),
+    generate: &dyn Fn(&Path, &str) -> Vec<Mutant>,
 ) -> io::Result<Vec<Bug>> {
     let mut bugs = Vec::new();
     for source in sources {
         let original = fs::read_to_string(source)?;
-        let suffix = source
-            .extension()
-            .map(|ext| format!(".{}", ext.to_string_lossy()))
-            .unwrap_or_default();
-        let lines = wanted(source);
         let rel = source.strip_prefix(root).unwrap_or(source);
-        for mutant in mutants(&suffix, &original, rules, lines.as_ref()) {
-            let changed = if mutant.changed.is_empty() {
-                "nothing"
-            } else {
-                mutant.changed.as_str()
-            };
+        for mutant in generate(source, &original) {
             bugs.push(Bug {
                 rel: rel.to_path_buf(),
-                label: format!(
-                    "{}:{} `{}` → `{}`",
-                    rel.display(),
-                    mutant.line,
-                    mutant.original,
-                    changed
-                ),
+                line: mutant.line,
+                label: label(rel, &mutant),
                 original: original.clone(),
                 text: mutant.text,
             });
         }
     }
     Ok(bugs)
+}
+
+/// Runs `judge` with the bug written into the copy, then puts `base` back.
+pub fn seeded<T>(copy: &Path, bug: &Bug, base: &str, judge: impl FnOnce() -> T) -> io::Result<T> {
+    let target = copy.join(&bug.rel);
+    stamp::write(&target, &bug.text)?;
+    let verdict = judge();
+    stamp::write(&target, base)?;
+    Ok(verdict)
+}
+
+fn clear(root: &Path) -> io::Result<()> {
+    match fs::remove_dir_all(root.join(".det/copies")) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+        _ => Ok(()),
+    }
+}
+
+/// Gives `body` as many fresh copies of the project as `jobs`, and removes them after.
+pub fn with_copies<T>(
+    root: &Path,
+    jobs: usize,
+    body: impl FnOnce(&[PathBuf]) -> io::Result<T>,
+) -> io::Result<T> {
+    clear(root)?;
+    let made = (0..jobs).try_fold(Vec::new(), |mut copies, number| {
+        let copy = root.join(".det/copies").join(number.to_string());
+        make_copy(root, &copy)?;
+        copies.push(copy);
+        Ok::<_, io::Error>(copies)
+    });
+    let result = made.and_then(|copies| body(&copies));
+    let cleared = clear(root);
+    let value = result?;
+    cleared?;
+    Ok(value)
+}
+
+/// Does `work` for every index below `count`, one worker per copy. The results come
+/// back in index order, whichever worker finished first.
+pub fn each<T: Send>(
+    copies: &[PathBuf],
+    count: usize,
+    work: &(dyn Fn(&Path, usize) -> io::Result<T> + Sync),
+) -> io::Result<Vec<T>> {
+    let next = AtomicUsize::new(0);
+    let finished: Vec<io::Result<Vec<(usize, T)>>> = thread::scope(|scope| {
+        let handles: Vec<_> = copies
+            .iter()
+            .map(|copy| {
+                let next = &next;
+                scope.spawn(move || {
+                    let mut done = Vec::new();
+                    loop {
+                        let index = next.fetch_add(1, Ordering::SeqCst);
+                        if index >= count {
+                            return Ok(done);
+                        }
+                        done.push((index, work(copy, index)?));
+                    }
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().unwrap())
+            .collect()
+    });
+    let mut indexed = Vec::with_capacity(count);
+    for done in finished {
+        indexed.extend(done?);
+    }
+    indexed.sort_by_key(|(index, _)| *index);
+    Ok(indexed.into_iter().map(|(_, value)| value).collect())
 }
 
 fn make_copy(root: &Path, copy: &Path) -> io::Result<()> {
@@ -161,26 +198,4 @@ fn make_copy(root: &Path, copy: &Path) -> io::Result<()> {
         fs::copy(&spec, copy.join(".det/spec.dot"))?;
     }
     Ok(())
-}
-
-fn work(
-    copy: &Path,
-    bugs: &[Bug],
-    next: &AtomicUsize,
-    announce: &(dyn Fn(&str) + Sync),
-    detected: &(dyn Fn(&Path) -> bool + Sync),
-) -> io::Result<Vec<(usize, bool)>> {
-    let mut done = Vec::new();
-    loop {
-        let index = next.fetch_add(1, Ordering::SeqCst);
-        let Some(bug) = bugs.get(index) else {
-            return Ok(done);
-        };
-        announce(&bug.label);
-        let target = copy.join(&bug.rel);
-        stamp::write(&target, &bug.text)?;
-        let found = detected(copy);
-        stamp::write(&target, &bug.original)?;
-        done.push((index, found));
-    }
 }

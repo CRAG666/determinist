@@ -85,7 +85,12 @@ pub fn pinned(root: &Path, config: &Config) -> Result<(), String> {
     Ok(())
 }
 
-pub fn conformance(root: &Path, config: &Config, timeout: Duration) -> Conformance {
+pub fn conformance(
+    root: &Path,
+    config: &Config,
+    timeout: Duration,
+    env: &[(&str, &str)],
+) -> Conformance {
     let Ok(dot) = fs::read_to_string(root.join(".det/spec.dot")) else {
         return Conformance::Differs(
             "the spec check left no state graph at .det/spec.dot (TLC: -dump dot,actionlabels .det/spec.dot)"
@@ -97,7 +102,7 @@ pub fn conformance(root: &Path, config: &Config, timeout: Duration) -> Conforman
         Err(error) => return Conformance::Differs(error),
     };
     let shell_command = command(config, "conformance").unwrap_or_default();
-    let outcome = exec::run(&shell_command, root, Some(timeout), &[]);
+    let outcome = exec::run(&shell_command, root, Some(timeout), env);
     if outcome.timed_out {
         return Conformance::TimedOut;
     }

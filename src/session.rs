@@ -14,6 +14,7 @@ pub struct Brief<'a> {
     pub src: &'a [String],
     pub lines: u32,
     pub covered_by_spec: bool,
+    pub behaviour: Option<&'a str>,
     pub report: &'a [String],
 }
 
@@ -155,13 +156,20 @@ pub fn prompt(brief: &Brief) -> String {
                 "Phase red: if the task requires behaviour that no test covers yet, add tests for it, with its boundary cases, in a new test file. You may edit only: {}. If every required behaviour is already tested, change nothing.",
                 list(brief.tests, false)
             );
+            if let Some(number) = brief.behaviour {
+                text.push_str(&format!(
+                    " The task numbers its behaviours. Each number needs a test whose name starts with it in lowercase, such as `{}_refuses_an_empty_name`, and red is complete when every number has one.",
+                    number.to_lowercase()
+                ));
+            }
+            text.push_str(" Every literal the code must return or depend on needs a test that pins it. Do not change a test file that is already accepted: add a new one.");
             if brief.covered_by_spec {
                 text.push_str(" The spec conformance check already verifies every transition of the specification, so do not test those again.");
             }
             text
         }
         Phase::Green => format!(
-            "Phase green: make the failing checks pass with the smallest change. You may edit only: {}. Change at most {} lines of code in total, counting every edit: a larger change is rejected. If a test cannot be satisfied because it is wrong – it contradicts the task or the specification – do not work around it and do not break the code to please it: run `{} dispute \"<test name>: <why>\"` and stop.",
+            "Phase green: make the failing checks pass with the smallest change. You may edit only: {}. Change at most {} lines of code in total, counting every edit: a larger change is rejected. If a test cannot be satisfied because it is wrong – it contradicts the task or the specification – do not work around it and do not break the code to please it: run `{} dispute \"<test name>: <why>\"` and stop. Code accepted in an earlier cycle is part of the contract: a test that contradicts it is wrong.",
             list(brief.src, false),
             brief.lines,
             brief.det
@@ -173,8 +181,9 @@ pub fn prompt(brief: &Brief) -> String {
                 .map(|names| list(names, false))
                 .collect();
             format!(
-                "Phase refactor: make the failing checks pass without changing behaviour. You may edit: {}.",
-                parts.join(" and ")
+                "Phase refactor: make the failing checks pass without changing behaviour. You may edit: {}. For a seeded bug that survives, add the test that tells the difference, or remove the code if nothing requires it. If the contract requires the code and no test can tell the difference, run `{} object \"<file>:<line> <why>\"` and go on with the rest.",
+                parts.join(" and "),
+                brief.det
             )
         }
     };

@@ -13,6 +13,7 @@ pub mod graph;
 pub mod guard;
 pub mod hooks;
 pub mod mutate;
+pub mod objections;
 pub mod relay;
 pub mod run;
 pub mod seeding;

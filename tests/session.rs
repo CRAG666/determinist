@@ -228,6 +228,7 @@ fn brief<'a>(
         src,
         lines: 320,
         covered_by_spec,
+        behaviour: None,
         report,
     }
 }

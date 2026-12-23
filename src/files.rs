@@ -87,17 +87,31 @@ pub fn files(root: &Path, patterns: &[String]) -> Vec<PathBuf> {
     order(root, found)
 }
 
+fn hex(hasher: Sha256) -> String {
+    hasher
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+pub fn hash(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    hex(hasher)
+}
+
 pub fn digest(root: &Path, patterns: &[String]) -> String {
     let mut hasher = Sha256::new();
     for path in files(root, patterns) {
         hasher.update(rel(root, &path).unwrap_or_default().as_bytes());
         hasher.update(fs::read(&path).unwrap_or_default());
     }
-    hasher
-        .finalize()
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    hex(hasher)
+}
+
+pub fn matches(root: &Path, patterns: &[String], path: &Path) -> bool {
+    rel(root, path).is_some_and(|name| matcher(patterns).is_match(&name))
 }
 
 pub fn guarded(root: &Path, globs: &Globs) -> Vec<PathBuf> {

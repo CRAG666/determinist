@@ -6,13 +6,58 @@ use std::process::{Command, ExitStatus, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+use crate::constants::CLOCK_TICK;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
     pub passed: bool,
     pub output: String,
     pub timed_out: bool,
+}
+
+/// Time that does not count against a command's limit: what `det` itself spends
+/// answering the command while it runs.
+#[derive(Default)]
+pub struct Clock {
+    held: Mutex<Held>,
+}
+
+#[derive(Default)]
+struct Held {
+    total: Duration,
+    holders: u32,
+    since: Option<Instant>,
+}
+
+pub struct Hold<'a>(&'a Clock);
+
+impl Clock {
+    pub fn hold(&self) -> Hold<'_> {
+        let mut held = self.held.lock().unwrap();
+        held.holders += 1;
+        held.since.get_or_insert_with(Instant::now);
+        Hold(self)
+    }
+
+    fn held(&self) -> (Duration, bool) {
+        let held = self.held.lock().unwrap();
+        let running = held.since.map_or(Duration::ZERO, |since| since.elapsed());
+        (held.total + running, held.holders > 0)
+    }
+}
+
+impl Drop for Hold<'_> {
+    fn drop(&mut self) {
+        let mut held = self.0.held.lock().unwrap();
+        held.holders -= 1;
+        if held.holders == 0
+            && let Some(since) = held.since.take()
+        {
+            held.total += since.elapsed();
+        }
+    }
 }
 
 static LIMIT: Mutex<Option<u64>> = Mutex::new(None);
@@ -40,6 +85,17 @@ pub fn run_coded(
     cwd: &Path,
     timeout: Option<Duration>,
     env: &[(&str, &str)],
+) -> (Outcome, Option<i32>) {
+    run_clocked(command, cwd, timeout, env, &Clock::default())
+}
+
+/// Like `run_coded`, but the limit counts only the time the clock is not held.
+pub fn run_clocked(
+    command: &str,
+    cwd: &Path,
+    timeout: Option<Duration>,
+    env: &[(&str, &str)],
+    clock: &Clock,
 ) -> (Outcome, Option<i32>) {
     let command = limited(command);
     let (reader, writer) = match std::io::pipe() {
@@ -80,9 +136,20 @@ pub fn run_coded(
         bytes
     });
 
-    let early = match timeout {
-        Some(limit) => exited.recv_timeout(limit),
-        None => exited.recv().map_err(|_| RecvTimeoutError::Disconnected),
+    let started = Instant::now();
+    let early = loop {
+        let Some(limit) = timeout else {
+            break exited.recv().map_err(|_| RecvTimeoutError::Disconnected);
+        };
+        let (held, holding) = clock.held();
+        let left = (limit + held).saturating_sub(started.elapsed());
+        if left.is_zero() && !holding {
+            break Err(RecvTimeoutError::Timeout);
+        }
+        match exited.recv_timeout(left.max(CLOCK_TICK)) {
+            Err(RecvTimeoutError::Timeout) => continue,
+            other => break other,
+        }
     };
     let timed_out = matches!(early, Err(RecvTimeoutError::Timeout));
     unsafe { libc::killpg(group, libc::SIGKILL) };

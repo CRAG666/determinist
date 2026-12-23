@@ -6,9 +6,9 @@ use serde_json::{Value, json};
 
 use crate::config::{Config, parse};
 use crate::files::{self, Kind};
-use crate::gates::{self, Verdict};
+use crate::gates::{self, Depth, Verdict};
 use crate::guard::{self, Edit};
-use crate::state::{Event, Phase};
+use crate::state::{Event, Phase, State};
 use crate::store::{self, Record};
 use crate::taskfile;
 use crate::verify;
@@ -95,9 +95,6 @@ fn load_record(root: &Path, config: &Config) -> io::Result<Record> {
 }
 
 fn undo(root: &Path, config: &Config) -> Flow {
-    if root.join(".det/mutating.json").exists() {
-        return Ok(());
-    }
     let paths = files::restore(root, &verify::globs(config))?;
     if paths.is_empty() {
         return Ok(());
@@ -108,6 +105,32 @@ fn undo(root: &Path, config: &Config) -> Flow {
     Err(refuse(format!(
         "{list} changed outside the edit tools and was restored: change spec, tests and code only with the edit tools, following the phases"
     )))
+}
+
+/// The rules that come from the project and the task, not from the phase.
+pub fn standing_refusal(root: &Path, config: &Config, file: &Path, state: State) -> Option<String> {
+    let name = file.file_name()?.to_str()?;
+    if files::matches(root, &config.constants, file) {
+        return Some(format!("{name} holds constants and only a person edits it"));
+    }
+    let kind = files::kind_of(root, &verify::globs(config), file)?;
+    let accepted = file
+        .strip_prefix(root)
+        .is_ok_and(|relative| root.join(".det/verified").join(relative).is_file());
+    if state.phase == Phase::Red && kind == Kind::Tests && accepted && !state.disputed {
+        return Some(format!(
+            "{name} is an accepted test: add new tests in a new file"
+        ));
+    }
+    let writes = taskfile::current_front(root).writes;
+    let bound = matches!(kind, Kind::Spec | Kind::Tests | Kind::Src);
+    if bound && !writes.is_empty() && !files::matches(root, &writes, file) {
+        return Some(format!(
+            "{name} is outside this task's write set ({}): a task changes only the files its contract lists",
+            writes.join(", ")
+        ));
+    }
+    None
 }
 
 fn guard(event: &Value, home: &Path) -> Flow {
@@ -153,8 +176,14 @@ fn guard(event: &Value, home: &Path) -> Flow {
             as u64,
         step_lines: taskfile::step_limit(&root, &config),
     };
-    if let Some(reason) = guard::denial(&edit) {
-        store::log(&root, edit.state.phase, json!({"denied": reason}))?;
+    let denial =
+        standing_refusal(&root, &config, &file, edit.state).or_else(|| guard::denial(&edit));
+    if let Some(reason) = denial {
+        let mut entry = json!({"denied": reason});
+        if edit.state.phase == Phase::Green && edit.lines_after > edit.step_lines {
+            entry["lines"] = json!(edit.lines_after);
+        }
+        store::log(&root, edit.state.phase, entry)?;
         return Err(refuse(reason));
     }
     if edit.state.phase == Phase::Refactor && root.join(".det/verified").is_dir() {
@@ -165,7 +194,11 @@ fn guard(event: &Value, home: &Path) -> Flow {
                 "this edit would bring the refactor to {lines} changed lines of code and the limit is {}: refactor in smaller steps",
                 edit.step_lines
             );
-            store::log(&root, edit.state.phase, json!({"denied": reason}))?;
+            store::log(
+                &root,
+                edit.state.phase,
+                json!({"denied": reason, "lines": lines}),
+            )?;
             return Err(refuse(reason));
         }
     }
@@ -263,7 +296,7 @@ fn stop(event: &Value, orchestrated: bool) -> Flow {
     if phase == Phase::Red || record.state.budget == 0 {
         return Ok(());
     }
-    match gates::judge(&root, &config, &record)?.verdict {
+    match gates::judge_with(&root, &config, &record, Depth::Quick, &mut |_| {})?.verdict {
         Verdict::Advance(_) => Ok(()),
         Verdict::Fail(reason) => {
             gates::apply(&root, &config, Event::GateFailed, None)?;

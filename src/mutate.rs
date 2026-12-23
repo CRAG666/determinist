@@ -72,6 +72,7 @@ pub fn mutants(
     let atom = Regex::new(r":[a-z_][A-Za-z0-9_]*").unwrap();
     let pieces: Vec<&str> = text.split_inclusive('\n').collect();
     let skip = skipped(&pieces);
+    let initial = initial_values(&pieces, rules);
     let mut found = Vec::new();
     for (index, &piece) in pieces.iter().enumerate() {
         let line = index + 1;
@@ -79,7 +80,7 @@ pub fn mutants(
             continue;
         }
         let body = piece.strip_suffix('\n').unwrap_or(piece);
-        for (start, end, with) in edits(body, rules, markers, &atom) {
+        for (start, end, with) in edits(body, rules, markers, &atom, !initial[index]) {
             found.push(Mutant {
                 line,
                 original: body[start..end].trim().to_string(),
@@ -109,6 +110,23 @@ fn markers(suffix: &str) -> &'static [&'static str] {
         ".tla" => &["\\*"],
         _ => &["#", "//", "--", "\\*"],
     }
+}
+
+/// The lines of a spec's `Init`. No invariant can tell one starting number from
+/// another, so the numbers there are not changed: count down from a constant instead.
+fn initial_values(pieces: &[&str], rules: Rules) -> Vec<bool> {
+    let mut inside = false;
+    pieces
+        .iter()
+        .map(|piece| {
+            if piece.starts_with("Init ==") {
+                inside = rules == Rules::Spec;
+            } else if !piece.starts_with([' ', '\t']) {
+                inside = false;
+            }
+            inside
+        })
+        .collect()
 }
 
 fn skipped(pieces: &[&str]) -> Vec<bool> {
@@ -178,7 +196,13 @@ fn classify(body: &str, markers: &[&str]) -> Classes {
     Classes { code, strings }
 }
 
-fn edits(body: &str, rules: Rules, markers: &[&str], atom: &Regex) -> Vec<(usize, usize, String)> {
+fn edits(
+    body: &str,
+    rules: Rules,
+    markers: &[&str],
+    atom: &Regex,
+    numbers: bool,
+) -> Vec<(usize, usize, String)> {
     let classes = classify(body, markers);
     let bytes = body.as_bytes();
     let (ops, junctions): (Pairs, Pairs) = match rules {
@@ -214,7 +238,7 @@ fn edits(body: &str, rules: Rules, markers: &[&str], atom: &Regex) -> Vec<(usize
             && (bytes[start - 1].is_ascii_alphanumeric() || b"_./&".contains(&bytes[start - 1]));
         let after = position < bytes.len()
             && (bytes[position].is_ascii_alphanumeric() || b"_.".contains(&bytes[position]));
-        if classes.code[start] && !before && !after {
+        if numbers && classes.code[start] && !before && !after {
             replacements.push((start, position, increment(&body[start..position])));
         }
     }

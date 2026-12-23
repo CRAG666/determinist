@@ -8,7 +8,7 @@ use det::{commands, config, exec, hooks, relay, run};
 use serde_json::Value;
 
 const USAGE: &str = "usage: det COMMAND [ARGUMENT]";
-const COMMANDS: [&str; 12] = [
+const COMMANDS: [&str; 15] = [
     "status",
     "test",
     "next",
@@ -21,6 +21,9 @@ const COMMANDS: [&str; 12] = [
     "task",
     "spent",
     "cost",
+    "object",
+    "settle",
+    "version",
 ];
 const HOOKS: [&str; 5] = ["guard", "edited", "shell", "prompt", "stop"];
 
@@ -31,6 +34,10 @@ fn main() {
     };
     if !COMMANDS.contains(&name) && !HOOKS.contains(&name) {
         usage();
+    }
+    if name == "version" {
+        println!("det {}", run::VERSION);
+        return;
     }
     let orchestrated = env::var("DET_ORCHESTRATED").is_ok_and(|value| !value.is_empty());
     let cwd = env::current_dir().unwrap_or_default();
@@ -79,8 +86,8 @@ fn relay_call(socket: &Path, args: &[String], cwd: &Path) -> i32 {
             emit(&reply.stdout, &reply.stderr);
             reply.code
         }
-        Err(_) => {
-            eprintln!("[det] the relay does not answer: ERROR");
+        Err(error) => {
+            eprintln!("[det] the relay does not answer: {error}");
             1
         }
     }
@@ -113,7 +120,7 @@ fn command_call(args: &[String], cwd: &Path, orchestrated: bool) -> i32 {
     let config = match loaded {
         Ok(config) => config,
         Err(error) => {
-            eprintln!("[det] ERROR: {error}");
+            eprintln!("[det] {error}");
             return 1;
         }
     };

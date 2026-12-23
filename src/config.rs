@@ -7,8 +7,10 @@ pub struct Config {
     pub tests: Vec<String>,
     pub src: Vec<String>,
     pub free: Vec<String>,
+    pub constants: Vec<String>,
     pub fix: Option<String>,
     pub syntax_mutation: bool,
+    pub compile_once: bool,
     pub offline: bool,
     pub checks: Vec<(String, String)>,
     pub versions: Vec<(String, String)>,
@@ -26,6 +28,8 @@ pub struct Limits {
     pub check_seconds: u64,
     pub session_seconds: u64,
     pub disputes: u64,
+    pub sessions: u64,
+    pub objections: u64,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -46,7 +50,16 @@ impl Config {
     }
 
     pub fn extra_checks(&self) -> Vec<&str> {
-        const BUILT_IN: [&str; 6] = ["spec", "test", "focus", "conformance", "static", "types"];
+        const BUILT_IN: [&str; 8] = [
+            "spec",
+            "test",
+            "focus",
+            "conformance",
+            "static",
+            "types",
+            "names",
+            "parse",
+        ];
         self.checks
             .iter()
             .map(|(key, _)| key.as_str())
@@ -60,8 +73,61 @@ const SPEC_MSG: &str = "det.toml needs a `spec` command under [check]: the model
 const TEST_MSG: &str = "det.toml needs a `test` command under [check]";
 const TYPES_MSG: &str =
     "det.toml needs `types` under [check]: a strict type check command, or `false` to turn it off";
+const NAMES_MSG: &str = "det.toml needs `names` under [check]: a lint command that refuses short and abbreviated names, or `false` to turn it off";
+const TYPES_USUAL: [(&str, &str); 5] = [
+    (
+        ".py",
+        "For Python the usual one is `basedpyright` in strict mode, or `mypy --strict`",
+    ),
+    (
+        ".ts",
+        "For TypeScript the usual one is `tsc --noEmit --strict`",
+    ),
+    (
+        ".rs",
+        "For Rust the usual one is `cargo check --all-targets`",
+    ),
+    (".go", "For Go the usual one is `go vet ./...`"),
+    (".ex", "For Elixir the usual one is `mix dialyzer`"),
+];
+const NAMES_USUAL: [(&str, &str); 5] = [
+    (
+        ".py",
+        "For Python the usual one is `pylint --disable=all --enable=invalid-name,disallowed-name` with a minimum length in its name patterns",
+    ),
+    (
+        ".ts",
+        "For TypeScript the usual one is `eslint` with the rules `id-length` and `id-denylist`",
+    ),
+    (
+        ".rs",
+        "For Rust the usual one is `cargo clippy -- -D clippy::min_ident_chars -D clippy::disallowed_names` with a clippy.toml",
+    ),
+    (
+        ".go",
+        "For Go the usual one is `revive` with the rule `var-naming`",
+    ),
+    (".ex", "For Elixir the usual one is `mix credo --strict`"),
+];
 const MUTATION_MSG: &str = "det.toml: `mutation` is \"text\" or \"syntax\"";
 const AGENT_MSG: &str = "det.toml: [agent] needs `command` and `efforts`";
+
+fn required(message: &str, usual: &[(&str, &str)], src: &[String]) -> String {
+    let hint = usual
+        .iter()
+        .find(|(suffix, _)| src.iter().any(|glob| glob.ends_with(suffix)));
+    match hint {
+        Some((_, text)) => format!("{message}. {text}"),
+        None => message.to_string(),
+    }
+}
+
+fn switch(check: &Table, key: &str) -> bool {
+    matches!(
+        check.get(key),
+        Some(Value::String(_)) | Some(Value::Boolean(false))
+    )
+}
 
 fn wrong(key: &str) -> String {
     format!("det.toml: {key} has the wrong type")
@@ -147,13 +213,17 @@ pub fn parse(text: &str) -> Result<Config, String> {
     string_of("spec").ok_or(SPEC_MSG)?;
     string_of("test").ok_or(TEST_MSG)?;
     let spec = globs(&root, "spec")?;
-    match check.get("types") {
-        Some(Value::String(_)) | Some(Value::Boolean(false)) => {}
-        _ => return Err(TYPES_MSG.into()),
-    }
     let tests = globs(&root, "tests")?;
     let src = globs(&root, "src")?;
+    if !switch(check, "types") {
+        return Err(required(TYPES_MSG, &TYPES_USUAL, &src));
+    }
+    if !switch(check, "names") {
+        return Err(required(NAMES_MSG, &NAMES_USUAL, &src));
+    }
     let free = globs(&root, "free")?;
+    let constants = globs(&root, "constants")?;
+    let compile_once = flag(&root, "compile_once", true)?;
     let offline = flag(&root, "offline", false)?;
     let limits_table = table(&root, "limits")?.unwrap_or(&empty);
     let limits = Limits {
@@ -165,11 +235,13 @@ pub fn parse(text: &str) -> Result<Config, String> {
         check_seconds: number(limits_table, "check_seconds", 600)?,
         session_seconds: number(limits_table, "session_seconds", 900)?,
         disputes: number(limits_table, "disputes", 2)?,
+        sessions: number(limits_table, "sessions", 10)?,
+        objections: number(limits_table, "objections", 3)?,
     };
 
     let syntax_mutation = match root.get("mutation").map(|value| value.as_str()) {
-        None | Some(Some("text")) => false,
-        Some(Some("syntax")) => true,
+        Some(Some("text")) => false,
+        None | Some(Some("syntax")) => true,
         _ => return Err(MUTATION_MSG.into()),
     };
     let agent = match table(&root, "agent")? {
@@ -210,8 +282,10 @@ pub fn parse(text: &str) -> Result<Config, String> {
         tests,
         src,
         free,
+        constants,
         fix,
         syntax_mutation,
+        compile_once,
         offline,
         checks: check
             .iter()

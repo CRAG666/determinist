@@ -94,6 +94,8 @@ fn every_limit_key_is_read() {
             check_seconds: 6,
             session_seconds: 7,
             disputes: 8,
+            sessions: 10,
+            objections: 3,
         }
     );
 }

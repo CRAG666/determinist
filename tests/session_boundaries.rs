@@ -73,6 +73,7 @@ fn prompt_substitutes_attempts() {
         src: &empty,
         lines: 10,
         covered_by_spec: false,
+        behaviour: None,
         report: &report,
     };
     let text = prompt(&brief);
@@ -96,6 +97,7 @@ fn prompt_refactor_joins_each_list_with_commas() {
         src: &src,
         lines: 10,
         covered_by_spec: false,
+        behaviour: None,
         report: &report,
     };
     assert!(

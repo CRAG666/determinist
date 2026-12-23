@@ -3,11 +3,17 @@ use std::path::Path;
 
 use serde_json::json;
 
+use std::fs;
+use std::time::Duration;
+
+use crate::behaviours;
 use crate::checks;
 use crate::config::Config;
 use crate::cost;
+use crate::examples;
 use crate::files;
-use crate::gates::{self, Gate, Verdict};
+use crate::gates::{self, Depth, Gate, Verdict};
+use crate::objections;
 use crate::state::{Event, Phase, attempts_used};
 use crate::store::{self, Record};
 use crate::taskfile;
@@ -42,7 +48,7 @@ fn run(
     let argument = argument.unwrap_or_default();
     match name {
         "status" => status(root, config),
-        "test" => test(root, config),
+        "test" => test(root, config, orchestrated),
         "next" => next(root, config, orchestrated),
         "spec" => spec(root, config),
         "dispute" => dispute(root, config, argument),
@@ -52,6 +58,8 @@ fn run(
         "task" => task(root, config, argument),
         "spent" => spent(root, config, argument),
         "cost" => Ok(printed(cost::line(&cost::totals(root)))),
+        "object" => object(root, config, argument),
+        "settle" => settle(root, orchestrated),
         other => Ok(refusal(&format!("unknown command: {other}"))),
     }
 }
@@ -100,15 +108,25 @@ fn status(root: &Path, config: &Config) -> io::Result<Output> {
     let used = attempts_used(record.state, gates::limits(config));
     let limit = config.limits.attempts;
     let step = taskfile::step_limit(root, config);
+    let objections = match objections::read(root).len() {
+        0 => String::new(),
+        count => format!(" – {count} objections for a person to settle"),
+    };
     Ok(printed(format!(
-        "{} – attempts {used}/{limit} – changed lines in green {lines}/{step}",
+        "{} – attempts {used}/{limit} – changed lines in green {lines}/{step}{objections}",
         phase_text(phase)
     )))
 }
 
-fn test(root: &Path, config: &Config) -> io::Result<Output> {
+/// A session gets the quick answer: `det run` judges the phase in full once it ends.
+fn test(root: &Path, config: &Config, orchestrated: bool) -> io::Result<Output> {
     let record = current(root, config)?;
-    let Gate { verdict, lines } = gates::judge(root, config, &record)?;
+    let depth = if orchestrated {
+        Depth::Quick
+    } else {
+        Depth::Full
+    };
+    let Gate { verdict, lines } = gates::judge_with(root, config, &record, depth, &mut |_| {})?;
     match verdict {
         Verdict::Advance(_) => Ok(Output {
             code: 0,
@@ -243,10 +261,13 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
         Err(message) => return Ok(refusal(&message)),
     };
     match seeding.survivors.first() {
-        Some(change) => Ok(Output {
+        Some(_) => Ok(Output {
             code: 1,
             stdout: format!(
-                "[det] mutation: failed. With the change {change} every check still passes. That code is unverified: remove it if nothing requires it, or add the test that tells the difference\n"
+                "[det] mutation: failed. {} of {} seeded bugs leave every check passing. That code is unverified: remove it if nothing requires it, or add the test that tells the difference\n{}",
+                seeding.survivors.len(),
+                seeding.count,
+                lines_text(&seeding.survivors)
             ),
             ..Default::default()
         }),
@@ -266,20 +287,117 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
 
 fn task(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
     let words: Vec<&str> = argument.split_whitespace().collect();
+    let started = |name: &str| match worktasks::start(root, name) {
+        Ok(path) => printed(format!("[det] task {name}: work in {}", path.display())),
+        Err(message) => refusal(&message),
+    };
     match words.as_slice() {
-        ["start", name] => match worktasks::start(root, name) {
-            Ok(path) => Ok(printed(format!(
-                "[det] task {name}: work in {}",
-                path.display()
-            ))),
-            Err(message) => Ok(refusal(&message)),
-        },
-        ["accept", name] => match worktasks::accept(root, config, name) {
-            Ok(()) => Ok(printed(format!("[det] task {name}: accepted"))),
-            Err(message) => Ok(refusal(&message)),
-        },
-        _ => Ok(refusal("usage: det task start NAME | det task accept NAME")),
+        ["start", name] => Ok(started(name)),
+        ["start", name, file] => {
+            let Ok(text) = fs::read_to_string(root.join(file)) else {
+                return Ok(refusal(&format!("there is no task file at {file}")));
+            };
+            if let Some(message) = contract_fault(root, config, file, &text) {
+                return Ok(refusal(&message));
+            }
+            match worktasks::claim(root, name, &taskfile::front(&text).writes) {
+                Ok(()) => Ok(started(name)),
+                Err(message) => Ok(refusal(&message)),
+            }
+        }
+        ["accept", name] => {
+            let accepted =
+                worktasks::accept(root, config, name).and_then(|()| worktasks::release(root, name));
+            match accepted {
+                Ok(()) => Ok(printed(format!("[det] task {name}: accepted"))),
+                Err(message) => Ok(refusal(&message)),
+            }
+        }
+        ["check", file] => {
+            let Ok(text) = fs::read_to_string(root.join(file)) else {
+                return Ok(refusal(&format!("there is no task file at {file}")));
+            };
+            match contract_fault(root, config, file, &text) {
+                Some(message) => Ok(refusal(&message)),
+                None => Ok(printed(format!(
+                    "[det] task {file}: {} numbered behaviours, {} examples, {} samples that hold",
+                    behaviours::listed(&text).len(),
+                    examples::parse(&text).len(),
+                    examples::samples(&text).len()
+                ))),
+            }
+        }
+        _ => Ok(refusal(
+            "usage: det task start NAME [TASKFILE] | det task accept NAME | det task check TASKFILE",
+        )),
     }
+}
+
+/// What is wrong with a contract before any session reads it.
+pub fn contract_fault(root: &Path, config: &Config, task: &str, text: &str) -> Option<String> {
+    if let Some(message) = examples::contradictions(&examples::parse(text)).first() {
+        return Some(message.clone());
+    }
+    let limit = Duration::from_secs(config.limits.check_seconds);
+    if let Some(message) = examples::failures(root, &examples::samples(text), limit).first() {
+        return Some(format!(
+            "a sample in the contract does not hold – {message}"
+        ));
+    }
+    let taken = behaviours::collisions(root, &config.tests, task, text);
+    (!taken.is_empty()).then(|| behaviours::collision_message(&taken))
+}
+
+/// A session says that a surviving bug cannot be told apart by any test. The bug stops
+/// blocking the phase, and a person settles it before the task is accepted.
+fn object(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
+    let phase = current(root, config)?.state.phase;
+    if phase != Phase::Refactor {
+        return Ok(refusal(
+            "an objection is about a seeded bug that survives, in the refactor phase",
+        ));
+    }
+    let Some((place, reason)) = argument
+        .split_once(' ')
+        .filter(|(_, reason)| !reason.trim().is_empty())
+    else {
+        return Ok(refusal("usage: det object FILE:LINE WHY"));
+    };
+    let prefix = format!("{place} ");
+    let survivors: Vec<String> = verify::known_survivors(root)
+        .into_iter()
+        .filter(|survivor| survivor.starts_with(&prefix))
+        .collect();
+    if survivors.is_empty() {
+        return Ok(refusal(&format!("no seeded bug survives at {place}")));
+    }
+    let allowed = config.limits.objections as usize;
+    if objections::read(root).len() + survivors.len() > allowed {
+        return Ok(refusal(&format!(
+            "a task may leave {allowed} seeded bugs to a person and this would pass that: add the test, or remove the code"
+        )));
+    }
+    for survivor in &survivors {
+        objections::add(root, survivor, reason.trim())?;
+        store::log(
+            root,
+            phase,
+            json!({"objection": survivor, "reason": reason.trim()}),
+        )?;
+    }
+    Ok(printed(format!(
+        "[det] objection recorded: {} no longer blocks the phase, and a person settles it",
+        survivors.join(", ")
+    )))
+}
+
+fn settle(root: &Path, orchestrated: bool) -> io::Result<Output> {
+    if orchestrated {
+        return Ok(refusal("only a person settles an objection"));
+    }
+    let count = objections::read(root).len();
+    objections::clear(root)?;
+    Ok(printed(format!("[det] {count} objections settled")))
 }
 
 fn spent(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {

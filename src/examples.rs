@@ -12,17 +12,28 @@ pub struct Example {
 }
 
 const OPEN: &str = "```example";
+const SAMPLE: &str = "```sample";
 const CLOSE: &str = "```";
 const LIMIT: usize = 200;
 
+/// What the code must do once the task is done.
 pub fn parse(task: &str) -> Vec<Example> {
+    blocks(task, OPEN)
+}
+
+/// What the tools around the code really do today: it must hold before any work starts.
+pub fn samples(task: &str) -> Vec<Example> {
+    blocks(task, SAMPLE)
+}
+
+fn blocks(task: &str, open: &str) -> Vec<Example> {
     let mut examples = Vec::new();
     let mut current: Option<Example> = None;
     let mut inside = false;
     for (index, text) in task.lines().enumerate() {
         let line = index + 1;
         if !inside {
-            inside = text == OPEN;
+            inside = text == open;
             continue;
         }
         if text == CLOSE {

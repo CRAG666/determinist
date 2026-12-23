@@ -10,6 +10,7 @@ use crate::checks::{self, Conformance};
 use crate::config::Config;
 use crate::examples;
 use crate::files;
+use crate::objections;
 use crate::state::{Event, Limits, Phase, State, step};
 use crate::store::{self, Record};
 use crate::taskfile;
@@ -31,10 +32,26 @@ pub struct Gate {
     pub lines: Vec<String>,
 }
 
-#[derive(Default)]
-struct Run {
+/// `Quick` is what a session may ask for: every check, and only the seeded bugs that
+/// already survived. `Full` is the gate that decides.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Depth {
+    Full,
+    Quick,
+}
+
+struct Run<'a> {
     lines: Vec<String>,
     slowest: f64,
+    depth: Depth,
+    progress: &'a mut dyn FnMut(&str),
+}
+
+impl Run<'_> {
+    fn say(&mut self, line: String) {
+        (self.progress)(&line);
+        self.lines.push(line);
+    }
 }
 
 pub fn limits(config: &Config) -> Limits {
@@ -56,6 +73,16 @@ pub fn initial(root: &Path, config: &Config) -> Record {
 }
 
 pub fn judge(root: &Path, config: &Config, record: &Record) -> io::Result<Gate> {
+    judge_with(root, config, record, Depth::Full, &mut |_| {})
+}
+
+pub fn judge_with(
+    root: &Path,
+    config: &Config,
+    record: &Record,
+    depth: Depth,
+    progress: &mut dyn FnMut(&str),
+) -> io::Result<Gate> {
     fs::create_dir_all(root.join(".det"))?;
     if let Err(message) = checks::pinned(root, config) {
         return Ok(Gate {
@@ -70,7 +97,12 @@ pub fn judge(root: &Path, config: &Config, record: &Record) -> io::Result<Gate> 
             lines: Vec::new(),
         });
     }
-    let mut run = Run::default();
+    let mut run = Run {
+        lines: Vec::new(),
+        slowest: 0.0,
+        depth,
+        progress,
+    };
     let verdict = match record.state.phase {
         Phase::Spec => spec(root, config, &mut run)?,
         Phase::Red => red(root, config, record, &mut run)?,
@@ -129,13 +161,20 @@ fn plain(
     name: &str,
     run: &mut Run,
 ) -> io::Result<bool> {
+    if config.check(name).is_none() {
+        return Ok(true);
+    }
+    (run.progress)(&format!("[det] {name}: running"));
     let Some(report) = checks::check(root, config, name) else {
         return Ok(true);
     };
     run.slowest = run.slowest.max(report.seconds);
     let status = if report.passed { "ok" } else { "failed" };
-    run.lines.push(format!("[det] {name}: {status}"));
+    run.say(format!("[det] {name}: {status}"));
     if !report.passed && !report.shown.is_empty() {
+        let kept = root.join(".det").join("checks");
+        fs::create_dir_all(&kept)?;
+        fs::write(kept.join(format!("{name}.txt")), &report.shown)?;
         run.lines.push(report.shown.clone());
     }
     let shown_chars = report.shown.chars().count();
@@ -154,7 +193,7 @@ fn contract(root: &Path, config: &Config, phase: Phase, run: &mut Run) -> io::Re
     let messages = examples::failures(root, &found, limit);
     let passed = messages.is_empty();
     let text = messages.join("\n");
-    run.lines.push(format!(
+    run.say(format!(
         "[det] contract: {}",
         if passed { "ok" } else { "failed" }
     ));
@@ -185,16 +224,18 @@ fn conformance(
     let outcome = if record.spec_digest.as_deref() != Some(now.as_str()) {
         Conformance::Differs(SPEC_CHANGED.to_string())
     } else {
+        (run.progress)("[det] conformance: running");
         checks::conformance(
             root,
             config,
             Duration::from_secs(config.limits.check_seconds),
+            &[],
         )
     };
     run.slowest = run.slowest.max(started.elapsed().as_secs_f64());
     let difference = match outcome {
         Conformance::Conforms { reached, states } => {
-            run.lines.push(format!(
+            run.say(format!(
                 "[det] conformance: ok, {reached} of {states} spec states reached"
             ));
             None
@@ -203,8 +244,7 @@ fn conformance(
         Conformance::TimedOut => Some("the conformance command timed out".to_string()),
     };
     if let Some(text) = &difference {
-        run.lines
-            .push(format!("[det] conformance: failed – {text}"));
+        run.say(format!("[det] conformance: failed – {text}"));
     }
     let passed = difference.is_none();
     store::log(
@@ -223,7 +263,7 @@ fn checks_run(
     run: &mut Run,
 ) -> io::Result<bool> {
     if files::files(root, &config.tests).is_empty() {
-        run.lines.push("[det] test: no test files yet".to_string());
+        run.say("[det] test: no test files yet".to_string());
     } else if !plain(root, config, phase, "test", run)? {
         return Ok(false);
     }
@@ -248,24 +288,27 @@ fn spec(root: &Path, config: &Config, run: &mut Run) -> io::Result<Verdict> {
     if !plain(root, config, Phase::Spec, "spec", run)? {
         return Ok(Verdict::Fail("the spec check fails".to_string()));
     }
+    if run.depth == Depth::Quick {
+        return Ok(Verdict::Advance(Event::SpecVerified));
+    }
+    (run.progress)("[det] spec mutation: seeding bugs in the spec");
     let seeding = match verify::seed_spec(root, config, run.slowest) {
         Ok(Some(seeding)) => seeding,
         Ok(None) => {
-            run.lines
-                .push("[det] spec mutation: skipped, there is no .det/spec.dot".to_string());
+            run.say("[det] spec mutation: skipped, there is no .det/spec.dot".to_string());
             return Ok(Verdict::Advance(Event::SpecVerified));
         }
         Err(message) => return Ok(Verdict::Refuse(message)),
     };
-    let entry = json!({"check": "spec mutation", "passed": seeding.survivor.is_none(), "mutants": seeding.count, "survivor": seeding.survivor});
+    let entry = json!({"check": "spec mutation", "passed": seeding.survivors.is_empty(), "mutants": seeding.count, "survivor": seeding.survivors.first(), "survivors": seeding.survivors});
     store::log(root, Phase::Spec, entry)?;
-    match seeding.survivor {
+    match seeding.survivors.first() {
         Some(change) => {
-            run.lines.push(format!("[det] spec mutation: failed. With the change {change} the model checker still verifies every invariant, and the spec allows the same behaviour or more. Add the invariant that forbids the new behaviour, or remove the text if it changes nothing"));
+            run.say(format!("[det] spec mutation: failed. With the change {change} the model checker still verifies every invariant, and the spec allows the same behaviour or more. Add the invariant that forbids the new behaviour, or remove the text if it changes nothing"));
             Ok(Verdict::Fail("a seeded spec bug survives".to_string()))
         }
         None => {
-            run.lines.push(format!(
+            run.say(format!(
                 "[det] spec mutation: ok, {} bugs seeded in {}, all detected",
                 seeding.count, seeding.scope
             ));
@@ -289,6 +332,15 @@ fn red(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io::Resu
         }
         return Ok(Verdict::Advance(Event::TestsCorrected));
     }
+    if taskfile::current_front(root).refactor_only {
+        run.say("[det] the task only restructures code: no failing test is needed".to_string());
+        return Ok(Verdict::Advance(Event::NewTestsPassed));
+    }
+    if !plain(root, config, Phase::Red, "parse", run)? {
+        return Ok(Verdict::Fail(
+            "the tests do not parse: correct their syntax".to_string(),
+        ));
+    }
     if !checks_run(root, config, record, Phase::Red, run)? {
         return Ok(Verdict::Advance(Event::CheckFailed));
     }
@@ -305,8 +357,7 @@ fn red(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io::Resu
             "nothing fails: write a failing test first".to_string(),
         ));
     }
-    run.lines
-        .push("[det] the new tests already pass: nothing to implement".to_string());
+    run.say("[det] the new tests already pass: nothing to implement".to_string());
     Ok(Verdict::Advance(Event::NewTestsPassed))
 }
 
@@ -331,15 +382,26 @@ fn refactor(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io:
     if !plain(root, config, Phase::Refactor, "static", run)? {
         return Ok(Verdict::Fail("the static checks fail".to_string()));
     }
-    let seeding = match verify::seed_in_copies(root, config, Phase::Refactor, false, run.slowest) {
+    if !plain(root, config, Phase::Refactor, "names", run)? {
+        return Ok(Verdict::Fail(
+            "the names check fails: write every name as full words".to_string(),
+        ));
+    }
+    (run.progress)("[det] mutation: seeding bugs in the code");
+    let seeded = match run.depth {
+        Depth::Full => verify::seed_in_copies(root, config, Phase::Refactor, false, run.slowest),
+        Depth::Quick => verify::reseed_known(root, config, Phase::Refactor, run.slowest),
+    };
+    let seeding = match seeded {
         Ok(seeding) => seeding,
         Err(message) => return Ok(Verdict::Refuse(message)),
     };
-    let entry = json!({"check": "mutation", "scope": seeding.scope, "passed": seeding.survivors.is_empty(), "mutants": seeding.count, "timeouts": seeding.timeouts, "survivor": seeding.survivors.first(), "survivors": seeding.survivors});
+    let (waived, standing) = objections::waived(root, &seeding.survivors);
+    let entry = json!({"check": "mutation", "scope": seeding.scope, "passed": standing.is_empty(), "mutants": seeding.count, "timeouts": seeding.timeouts, "survivor": standing.first(), "survivors": standing, "waived": waived});
     store::log(root, Phase::Refactor, entry)?;
-    match seeding.survivors.first() {
+    match standing.first() {
         Some(change) => {
-            run.lines.push(format!("[det] mutation: failed. With the change {change} every check still passes. That code is unverified: remove it if nothing requires it, or add the test that tells the difference"));
+            run.say(format!("[det] mutation: failed. With the change {change} every check still passes. That code is unverified: remove it if nothing requires it, or add the test that tells the difference"));
             Ok(Verdict::Fail("a seeded bug survives".to_string()))
         }
         None => {
@@ -348,8 +410,16 @@ fn refactor(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io:
             } else {
                 format!(" ({} by timeout)", seeding.timeouts)
             };
-            run.lines.push(format!(
-                "[det] mutation: ok, {} bugs seeded in {}, all detected{timeouts}",
+            let detected = if waived.is_empty() {
+                "all detected".to_string()
+            } else {
+                format!(
+                    "{} left to a person by objection, the rest detected",
+                    waived.len()
+                )
+            };
+            run.say(format!(
+                "[det] mutation: ok, {} bugs seeded in {}, {detected}{timeouts}",
                 seeding.count, seeding.scope
             ));
             Ok(Verdict::Advance(Event::CycleVerified))
