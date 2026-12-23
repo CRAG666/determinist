@@ -5,6 +5,7 @@ pub mod files;
 pub mod graph;
 pub mod guard;
 pub mod mutate;
+pub mod relay;
 pub mod session;
 pub mod state;
 pub mod store;
