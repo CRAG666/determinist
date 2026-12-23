@@ -4,4 +4,7 @@ __pycache__/
 .ruff_cache/
 _build/
 deps/
-.claude/settings.local.json
+.claude/
+eval/runs/
+eval/agents/
+eval/agents.py

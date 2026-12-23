@@ -85,11 +85,15 @@ det version
 
 ### Hook it into your agent
 
-| Agent | How |
-|---|---|
-| Claude Code | `claude --plugin-dir /path/to/determinist` (hooks and skills are in the plugin) |
-| opencode | link `opencode/det.ts` into `.opencode/plugins/` of the project |
-| pi | `pi -e /path/to/determinist/pi/det.ts` |
+| Agent | Hooks | `[agent] command` for `det run` |
+|---|---|---|
+| Claude Code | `--plugin-dir /path/to/determinist` (hooks and skills are in the plugin) | `claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /path/to/determinist --output-format json` |
+| opencode | link `opencode/det.ts` into `.opencode/plugins/` of the project | `opencode run {prompt} --model provider/model --auto --standalone --format json` |
+| pi | `-e /path/to/determinist/pi/det.ts` | `pi -p {prompt} --model provider/model --thinking {effort} --mode json --no-session -e /path/to/determinist/pi/det.ts` |
+
+opencode needs `--standalone`: without it `opencode run` hands the work to a background
+service that runs outside the sandbox. Its `patch` tool is refused; the agent is told
+to use `edit` or `write`, which the guard can check.
 
 ## A project's `det.toml`
 
@@ -134,8 +138,32 @@ in a sandbox, at the lowest effort level first. The effort rises only when a ses
 leaves the failure exactly as it was.
 
 ```
-RUN_OUTPUT
+$ det run          # Claude Haiku builds examples/library_py from its spec and tests
+[det] spec: ok
+[det] spec mutation: ok, 22 bugs seeded in the spec, all detected
+[det] phase: red – only tests can be edited
+[det] test: failed
+[det] red: the checks fail, as they should – the tests ask for code that is not there yet
+[det] phase: green – only src can be edited
+[det] green: the checks fail – starting a session at effort low
+[det] green: session at effort low – 18 s, 5 turns, 3058 output_tokens, …, 0.007 cost_usd
+[det] test: ok
+[det] conformance: ok, 265 of 265 spec states reached
+[det] types: ok
+[det] phase: refactor – only src or tests can be edited
+[det] static: ok
+[det] names: ok
+[det] mutation: ok, 63 bugs seeded in all the code, all detected
+[det] phase: red – only tests can be edited
+[det] red: nothing fails: write a failing test first – starting a session at effort low
+[det] red: session at effort low – 33 s, 6 turns, 5198 output_tokens, …, 0.0087 cost_usd
+[det] the new tests already pass: nothing to implement
+[det] mutation: ok, 0 bugs seeded in the changed lines, all detected
+[det] complete: 2 sessions, 8256 output tokens, $0.0157
 ```
+
+That run took 105 seconds. The lines are real; repeated checks and the token cache
+counts are left out.
 
 ## The task file
 
@@ -223,6 +251,7 @@ $ reader samples/graph.dot | head -1
 ## Documents
 
 - [`LESSONS.md`](LESSONS.md) – what building `det` with `det` showed, with the evidence and the cost of every task.
+- [`docs/configuration.md`](docs/configuration.md) – every key of `det.toml`.
 - [`docs/spec-patterns.md`](docs/spec-patterns.md) – writing TLA+ that survives seeded bugs.
 - [`skills/determinist/SKILL.md`](skills/determinist/SKILL.md) – what a worker agent is told.
 - [`skills/determinist-orchestrator/SKILL.md`](skills/determinist-orchestrator/SKILL.md) – how to write the spec and the contracts.

@@ -141,40 +141,51 @@ pub fn mutant_timeout(config: &Config, seconds: f64) -> Duration {
     Duration::from_secs_f64(limit.max(config.limits.mutant_timeout_floor as f64))
 }
 
-fn run_check(root: &Path, config: &Config, name: &str, limit: Duration, env: Env) -> Judged {
-    let Some(command) = checks::command(config, name) else {
-        return Judged::Passed;
-    };
-    let output = exec::run(&command, root, Some(limit), env);
-    if output.timed_out {
-        Judged::Slow
-    } else if output.passed {
-        Judged::Passed
-    } else {
-        Judged::Failed
-    }
+/// The first check that does not pass, with what it printed.
+struct Failure {
+    check: String,
+    timed_out: bool,
+    output: String,
 }
 
-fn judge(root: &Path, config: &Config, limit: Duration, env: Env) -> Judged {
+fn first_failure(root: &Path, config: &Config, limit: Duration, env: Env) -> Option<Failure> {
+    let run = |name: &str| -> Option<Failure> {
+        let command = checks::command(config, name)?;
+        let outcome = exec::run(&command, root, Some(limit), env);
+        (!outcome.passed).then(|| Failure {
+            check: name.to_string(),
+            timed_out: outcome.timed_out,
+            output: outcome.output,
+        })
+    };
     if !files::files(root, &config.tests).is_empty()
-        && let other @ (Judged::Failed | Judged::Slow) = run_check(root, config, "test", limit, env)
+        && let Some(failure) = run("test")
     {
-        return other;
+        return Some(failure);
     }
     if config.check("conformance").is_some() {
+        let differs = |timed_out: bool, output: String| Failure {
+            check: "conformance".to_string(),
+            timed_out,
+            output,
+        };
         match checks::conformance(root, config, limit, env) {
-            Conformance::TimedOut => return Judged::Slow,
-            Conformance::Differs(_) => return Judged::Failed,
+            Conformance::TimedOut => return Some(differs(true, String::new())),
+            Conformance::Differs(text) => return Some(differs(false, text)),
             Conformance::Conforms { .. } => {}
         }
     }
-    let names = std::iter::once("types").chain(config.extra_checks());
-    for name in names {
-        if let other @ (Judged::Failed | Judged::Slow) = run_check(root, config, name, limit, env) {
-            return other;
-        }
+    std::iter::once("types")
+        .chain(config.extra_checks())
+        .find_map(run)
+}
+
+fn judge(root: &Path, config: &Config, limit: Duration, env: Env) -> Judged {
+    match first_failure(root, config, limit, env) {
+        None => Judged::Passed,
+        Some(failure) if failure.timed_out => Judged::Slow,
+        Some(_) => Judged::Failed,
     }
-    Judged::Passed
 }
 
 pub fn focus_command(config: &Config, source: &Path) -> Option<String> {
@@ -452,6 +463,7 @@ fn put(path: &Path, text: &str) -> io::Result<()> {
 fn switched_base(
     root: &Path,
     config: &Config,
+    phase: Phase,
     bugs: &[Bug],
     copies: &[PathBuf],
 ) -> io::Result<Switches> {
@@ -492,6 +504,11 @@ fn switched_base(
         let most = (candidates.len() / 20).max(8);
         let mut holds = |group: &[usize]| builds(&switches(bugs, &|index| group.contains(&index)));
         let Some(bad) = failing(&candidates, &mut holds, most)? else {
+            store::log(
+                root,
+                phase,
+                json!({"switching": "abandoned", "check": "build", "bugs": candidates.len()}),
+            )?;
             write(first, &Switches::none(bugs))?;
             return Ok(Switches::none(bugs));
         };
@@ -503,7 +520,18 @@ fn switched_base(
         plan = good(&known);
     }
     write(first, &plan)?;
-    if judge(first, config, limit, &[]) != Judged::Passed {
+    if let Some(failure) = first_failure(first, config, limit, &[]) {
+        let shown: Vec<&str> = failure.output.lines().rev().take(30).collect();
+        store::log(
+            root,
+            phase,
+            json!({
+                "switching": "abandoned",
+                "check": failure.check,
+                "timed_out": failure.timed_out,
+                "output": shown.into_iter().rev().collect::<Vec<_>>().join("\n"),
+            }),
+        )?;
         write(first, &Switches::none(bugs))?;
         return Ok(Switches::none(bugs));
     }
@@ -539,7 +567,7 @@ fn seed(
         })
         .collect();
     copies::with_copies(root, (jobs as usize).max(1).min(bugs.len()), |copies| {
-        let switches = switched_base(root, config, bugs, copies)?;
+        let switches = switched_base(root, config, phase, bugs, copies)?;
         let switched = switches.numbers.iter().flatten().count();
         store::log(
             root,
