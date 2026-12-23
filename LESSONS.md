@@ -96,6 +96,24 @@ The owner approved all three on 2026-12-23; they are part of the next version, n
 | Nothing verifies the orchestrator's contracts. | The TLA+ spec goes through seeded bugs; a task file goes through nothing. A wrong contract is verified with great rigour. | Make the example tables of a contract executable: `det` turns them into tests before any session starts, so a contradiction shows in seconds and not after a dispute. |
 | The orchestrator's cost is not counted. | The cost table below holds only the Haiku sessions. Writing 19 contracts, watching runs and merging branches was done by the expensive model and was not measured; it is surely several times more. | Log the orchestrator's tokens next to the workers', and report the total. That is the number to bring down. |
 
+## Progress on the plan
+
+Each row is a lesson implemented by the Rust det on its own source, one task each.
+
+| Task | What it adds | Sessions | Cost |
+|---|---|---|---|
+| 21 | focused checks and remembered verdicts for seeded bugs | 3 | $0.062 |
+| 23 | executable examples in a task file | 4 | $0.042 |
+| 24 | numbered behaviours | 3 | $0.023 |
+| 25 | a checkout per task; the orchestrator's cost | 4 | $0.062 |
+| 26 | a memory limit on everything det runs | 6 | $0.076 |
+| 27 | seeding bugs on the syntax tree, Rust and Python | 10 | $0.130 |
+| 29 | the task file drives the cycle: contract check, bounded red, own step limit | 7 | $0.123 |
+| 31 | constants file, accepted tests protected in red, approvals per tool call, a limit in refactor | 3 | $0.044 |
+
+Task 31 was the first written with numbered behaviours. It took three sessions and
+ended without the closing red session that every earlier task paid for.
+
 ## Found while implementing these lessons
 
 Kept apart on purpose: these go into one more round after the plan above is done.
