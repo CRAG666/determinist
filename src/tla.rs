@@ -1,24 +1,24 @@
 use serde_json::{Map, Value, json};
 
 pub fn parse_state(text: &str) -> Result<Value, String> {
-    let mut p = Parser { s: text, i: 0 };
-    let mut out = Map::new();
-    p.eat("/\\");
+    let mut parser = Parser { text, position: 0 };
+    let mut fields = Map::new();
+    parser.eat("/\\");
     loop {
-        p.eat_ws();
-        let name = p.word().ok_or_else(|| p.err("a name"))?;
-        p.eat_ws();
-        p.expect("=")?;
-        out.insert(name.to_string(), p.value()?);
-        p.eat_ws();
-        if !p.eat("/\\") {
+        parser.eat_ws();
+        let name = parser.word().ok_or_else(|| parser.err("a name"))?;
+        parser.eat_ws();
+        parser.expect("=")?;
+        fields.insert(name.to_string(), parser.value()?);
+        parser.eat_ws();
+        if !parser.eat("/\\") {
             break;
         }
     }
-    if !p.rest().is_empty() {
-        return Err(p.err("'/\\' or end of input"));
+    if !parser.rest().is_empty() {
+        return Err(parser.err("'/\\' or end of input"));
     }
-    Ok(Value::Object(out))
+    Ok(Value::Object(fields))
 }
 
 pub fn canonical(value: &Value) -> String {
@@ -27,17 +27,22 @@ pub fn canonical(value: &Value) -> String {
             "[{}]",
             items.iter().map(canonical).collect::<Vec<_>>().join(",")
         ),
-        Value::Object(o) if o.len() == 1 && o.contains_key("#tup") => canonical(&o["#tup"]),
-        Value::Object(o) if o.len() == 1 && o.contains_key("#bigint") => {
-            o["#bigint"].as_str().unwrap_or_default().to_string()
+        Value::Object(object) if object.len() == 1 && object.contains_key("#tup") => {
+            canonical(&object["#tup"])
         }
-        Value::Object(o) if o.len() == 1 && (o.contains_key("#set") || o.contains_key("#map")) => {
-            let key = if o.contains_key("#set") {
+        Value::Object(object) if object.len() == 1 && object.contains_key("#bigint") => {
+            object["#bigint"].as_str().unwrap_or_default().to_string()
+        }
+        Value::Object(object)
+            if object.len() == 1
+                && (object.contains_key("#set") || object.contains_key("#map")) =>
+        {
+            let key = if object.contains_key("#set") {
                 "#set"
             } else {
                 "#map"
             };
-            let mut parts: Vec<String> = o[key]
+            let mut parts: Vec<String> = object[key]
                 .as_array()
                 .into_iter()
                 .flatten()
@@ -46,12 +51,12 @@ pub fn canonical(value: &Value) -> String {
             parts.sort();
             format!("{{\"{key}\":[{}]}}", parts.join(","))
         }
-        Value::Object(o) => {
-            let mut keys: Vec<&String> = o.keys().collect();
+        Value::Object(object) => {
+            let mut keys: Vec<&String> = object.keys().collect();
             keys.sort();
             let parts: Vec<String> = keys
                 .iter()
-                .map(|k| format!("{}:{}", json!(k), canonical(&o[*k])))
+                .map(|key| format!("{}:{}", json!(key), canonical(&object[*key])))
                 .collect();
             format!("{{{}}}", parts.join(","))
         }
@@ -60,23 +65,23 @@ pub fn canonical(value: &Value) -> String {
 }
 
 struct Parser<'a> {
-    s: &'a str,
-    i: usize,
+    text: &'a str,
+    position: usize,
 }
 
 impl<'a> Parser<'a> {
     fn rest(&self) -> &'a str {
-        &self.s[self.i..]
+        &self.text[self.position..]
     }
 
     fn eat_ws(&mut self) {
-        self.i += self.rest().len() - self.rest().trim_start().len();
+        self.position += self.rest().len() - self.rest().trim_start().len();
     }
 
     fn eat(&mut self, token: &str) -> bool {
         let hit = self.rest().starts_with(token);
         if hit {
-            self.i += token.len();
+            self.position += token.len();
         }
         hit
     }
@@ -100,53 +105,56 @@ impl<'a> Parser<'a> {
     }
 
     fn word(&mut self) -> Option<&'a str> {
-        let r = self.rest();
-        let n = r
-            .find(|c: char| !(c.is_alphanumeric() || c == '_'))
-            .unwrap_or(r.len());
-        self.i += n;
-        (n > 0).then(|| &r[..n])
+        let remaining = self.rest();
+        let length = remaining
+            .find(|character: char| !(character.is_alphanumeric() || character == '_'))
+            .unwrap_or(remaining.len());
+        self.position += length;
+        (length > 0).then(|| &remaining[..length])
     }
 
     fn int(&mut self) -> Option<i64> {
-        let r = self.rest();
-        let body = r.strip_prefix('-').unwrap_or(r);
-        let digits = body.len() - body.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let remaining = self.rest();
+        let body = remaining.strip_prefix('-').unwrap_or(remaining);
+        let digits = body.len()
+            - body
+                .trim_start_matches(|character: char| character.is_ascii_digit())
+                .len();
         if digits == 0 {
             return None;
         }
-        let len = r.len() - body.len() + digits;
-        self.i += len;
-        r[..len].parse().ok()
+        let length = remaining.len() - body.len() + digits;
+        self.position += length;
+        remaining[..length].parse().ok()
     }
 
     fn list(&mut self, close: &str) -> Result<Vec<Value>, String> {
-        let mut out = Vec::new();
+        let mut values = Vec::new();
         self.eat_ws();
         while !self.eat(close) {
-            if !out.is_empty() {
+            if !values.is_empty() {
                 self.expect(",")?;
             }
-            out.push(self.value()?);
+            values.push(self.value()?);
             self.eat_ws();
         }
-        Ok(out)
+        Ok(values)
     }
 
     fn value(&mut self) -> Result<Value, String> {
         self.eat_ws();
-        let r = self.rest();
-        match r.chars().next() {
+        let remaining = self.rest();
+        match remaining.chars().next() {
             Some('{') => {
-                self.i += 1;
+                self.position += 1;
                 Ok(json!({"#set": self.list("}")?}))
             }
-            Some('<') if r.starts_with("<<") => {
-                self.i += 2;
+            Some('<') if remaining.starts_with("<<") => {
+                self.position += 2;
                 Ok(Value::Array(self.list(">>")?))
             }
             Some('[') => {
-                self.i += 1;
+                self.position += 1;
                 let mut map = Map::new();
                 loop {
                     self.eat_ws();
@@ -162,7 +170,7 @@ impl<'a> Parser<'a> {
                 }
             }
             Some('(') => {
-                self.i += 1;
+                self.position += 1;
                 let mut pairs = Vec::new();
                 loop {
                     let key = self.value()?;
@@ -177,44 +185,46 @@ impl<'a> Parser<'a> {
                 }
             }
             Some('"') => {
-                self.i += 1;
-                let mut out = String::new();
+                self.position += 1;
+                let mut string = String::new();
                 loop {
-                    let c = self
+                    let character = self
                         .rest()
                         .chars()
                         .next()
                         .ok_or_else(|| self.err("a closing '\"'"))?;
-                    self.i += c.len_utf8();
-                    match c {
-                        '"' => return Ok(Value::String(out)),
+                    self.position += character.len_utf8();
+                    match character {
+                        '"' => return Ok(Value::String(string)),
                         '\\' => {
-                            let e = self
+                            let escaped = self
                                 .rest()
                                 .chars()
                                 .next()
                                 .ok_or_else(|| self.err("an escape"))?;
-                            self.i += e.len_utf8();
-                            out.push(e);
+                            self.position += escaped.len_utf8();
+                            string.push(escaped);
                         }
-                        c => out.push(c),
+                        character => string.push(character),
                     }
                 }
             }
-            Some(c) if c == '-' || c.is_ascii_digit() => {
-                let n = self.int().ok_or_else(|| self.err("an integer"))?;
+            Some(character) if character == '-' || character.is_ascii_digit() => {
+                let start = self.int().ok_or_else(|| self.err("an integer"))?;
                 if self.eat("..") {
-                    let m = self.int().ok_or_else(|| self.err("an integer"))?;
-                    Ok(json!({"#set": (n..=m).collect::<Vec<i64>>()}))
+                    let end = self.int().ok_or_else(|| self.err("an integer"))?;
+                    Ok(json!({"#set": (start..=end).collect::<Vec<i64>>()}))
                 } else {
-                    Ok(json!(n))
+                    Ok(json!(start))
                 }
             }
-            Some(c) if c.is_alphabetic() => Ok(match self.word().unwrap_or_default() {
-                "TRUE" => json!(true),
-                "FALSE" => json!(false),
-                w => json!(w),
-            }),
+            Some(character) if character.is_alphabetic() => {
+                Ok(match self.word().unwrap_or_default() {
+                    "TRUE" => json!(true),
+                    "FALSE" => json!(false),
+                    word => json!(word),
+                })
+            }
             _ => Err(self.err("a value")),
         }
     }

@@ -32,26 +32,26 @@ pub fn command(config: &Config, name: &str) -> Option<String> {
     })
 }
 
-fn tail(lines: &[&str], n: u64) -> String {
-    let start = lines.len().saturating_sub(n as usize);
+fn tail(lines: &[&str], count: u64) -> String {
+    let start = lines.len().saturating_sub(count as usize);
     lines[start..].join("\n")
 }
 
 pub fn check(root: &Path, config: &Config, name: &str) -> Option<Report> {
-    let cmd = command(config, name)?;
+    let shell_command = command(config, name)?;
     let limit = Duration::from_secs(config.limits.check_seconds);
     let started = Instant::now();
-    let out = if name == "spec" {
+    let outcome = if name == "spec" {
         model_check(root, config, limit)
     } else {
-        exec::run(&cmd, root, Some(limit), &[])
+        exec::run(&shell_command, root, Some(limit), &[])
     };
-    let lines: Vec<&str> = out.output.lines().collect();
+    let lines: Vec<&str> = outcome.output.lines().collect();
     Some(Report {
-        passed: out.passed,
+        passed: outcome.passed,
         seconds: started.elapsed().as_secs_f64(),
-        raw_chars: out.output.chars().count(),
-        shown: if out.passed {
+        raw_chars: outcome.output.chars().count(),
+        shown: if outcome.passed {
             String::new()
         } else {
             tail(&lines, config.limits.output_lines)
@@ -61,24 +61,24 @@ pub fn check(root: &Path, config: &Config, name: &str) -> Option<Report> {
 
 pub fn model_check(root: &Path, config: &Config, timeout: Duration) -> Outcome {
     let before: Vec<PathBuf> = files::files(root, &config.spec);
-    let cmd = command(config, "spec").unwrap_or_default();
-    let out = exec::run(&cmd, root, Some(timeout), &[]);
+    let shell_command = command(config, "spec").unwrap_or_default();
+    let outcome = exec::run(&shell_command, root, Some(timeout), &[]);
     for path in files::files(root, &config.spec) {
         if !before.contains(&path) {
             let _ = fs::remove_file(path);
         }
     }
-    out
+    outcome
 }
 
 pub fn pinned(root: &Path, config: &Config) -> Result<(), String> {
     let limit = Duration::from_secs(config.limits.check_seconds);
-    for (cmd, pinned) in &config.versions {
-        let out = exec::run(cmd, root, Some(limit), &[]);
-        let printed = out.output.trim();
+    for (shell_command, pinned) in &config.versions {
+        let outcome = exec::run(shell_command, root, Some(limit), &[]);
+        let printed = outcome.output.trim();
         if printed != pinned.trim() {
             return Err(format!(
-                "`{cmd}` prints `{printed}` and det.toml pins `{pinned}`"
+                "`{shell_command}` prints `{printed}` and det.toml pins `{pinned}`"
             ));
         }
     }
@@ -94,17 +94,17 @@ pub fn conformance(root: &Path, config: &Config, timeout: Duration) -> Conforman
     };
     let graph = match graph::read(&dot) {
         Ok(graph) => graph,
-        Err(e) => return Conformance::Differs(e),
+        Err(error) => return Conformance::Differs(error),
     };
-    let cmd = command(config, "conformance").unwrap_or_default();
-    let out = exec::run(&cmd, root, Some(timeout), &[]);
-    if out.timed_out {
+    let shell_command = command(config, "conformance").unwrap_or_default();
+    let outcome = exec::run(&shell_command, root, Some(timeout), &[]);
+    if outcome.timed_out {
         return Conformance::TimedOut;
     }
-    let lines: Vec<&str> = out.output.lines().collect();
+    let lines: Vec<&str> = outcome.output.lines().collect();
     match graph::conformance(&graph, &lines) {
-        Err(e) => Conformance::Differs(e),
-        Ok(reached) if out.passed => Conformance::Conforms {
+        Err(error) => Conformance::Differs(error),
+        Ok(reached) if outcome.passed => Conformance::Conforms {
             reached,
             states: graph.states(),
         },
@@ -112,7 +112,7 @@ pub fn conformance(root: &Path, config: &Config, timeout: Duration) -> Conforman
             let records_free: Vec<&str> = lines
                 .iter()
                 .copied()
-                .filter(|l| !l.starts_with('{'))
+                .filter(|line| !line.starts_with('{'))
                 .collect();
             Conformance::Differs(format!(
                 "the conformance command failed:\n{}",

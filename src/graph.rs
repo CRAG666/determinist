@@ -29,20 +29,22 @@ pub fn read(dot: &str) -> Result<Graph, String> {
 
     let mut ids = BTreeMap::new();
     let mut initial = BTreeSet::new();
-    for c in node.captures_iter(dot) {
-        let state = canonical(&parse_state(&unescape(&c[2]))?);
-        if c.get(3).is_some() {
+    for captures in node.captures_iter(dot) {
+        let state = canonical(&parse_state(&unescape(&captures[2]))?);
+        if captures.get(3).is_some() {
             initial.insert(state.clone());
         }
-        ids.insert(c[1].to_string(), state);
+        ids.insert(captures[1].to_string(), state);
     }
 
     let mut steps: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
-    for c in edge.captures_iter(dot) {
-        let Some(from) = ids.get(&c[1]) else { continue };
-        let action: String = unescape(&c[3]).split_whitespace().collect();
+    for captures in edge.captures_iter(dot) {
+        let Some(from) = ids.get(&captures[1]) else {
+            continue;
+        };
+        let action: String = unescape(&captures[3]).split_whitespace().collect();
         let targets = steps.entry((from.clone(), action)).or_default();
-        if let Some(to) = ids.get(&c[2]) {
+        if let Some(to) = ids.get(&captures[2]) {
             targets.insert(to.clone());
         }
     }
@@ -52,15 +54,15 @@ pub fn read(dot: &str) -> Result<Graph, String> {
 pub fn conformance(graph: &Graph, lines: &[&str]) -> Result<usize, String> {
     let mut visited = BTreeSet::new();
     let mut taken = BTreeSet::new();
-    for line in lines.iter().filter(|l| l.starts_with('{')) {
+    for line in lines.iter().filter(|candidate| candidate.starts_with('{')) {
         let bad = || {
             format!(
                 "invalid record from the conformance command: {}",
                 line.chars().take(200).collect::<String>()
             )
         };
-        let v: Value = serde_json::from_str(line).map_err(|_| bad())?;
-        if let Some(init) = v.get("init") {
+        let record: Value = serde_json::from_str(line).map_err(|_| bad())?;
+        if let Some(init) = record.get("init") {
             let state = canonical(init);
             if !graph.initial.contains(&state) {
                 return Err(format!(
@@ -73,9 +75,9 @@ pub fn conformance(graph: &Graph, lines: &[&str]) -> Result<usize, String> {
             continue;
         }
         let (Some(from), Some(action), Some(to)) = (
-            v.get("from"),
-            v.get("action").and_then(Value::as_str),
-            v.get("to"),
+            record.get("from"),
+            record.get("action").and_then(Value::as_str),
+            record.get("to"),
         ) else {
             return Err(bad());
         };
@@ -117,26 +119,26 @@ pub fn conformance(graph: &Graph, lines: &[&str]) -> Result<usize, String> {
     Ok(visited.len())
 }
 
-fn unescape(s: &str) -> String {
-    let mut out = String::new();
-    let mut chars = s.chars();
-    while let Some(c) = chars.next() {
-        if c != '\\' {
-            out.push(c);
-        } else if let Some(e) = chars.next() {
-            out.push(if e == 'n' { '\n' } else { e });
+fn unescape(text: &str) -> String {
+    let mut unescaped = String::new();
+    let mut chars = text.chars();
+    while let Some(character) = chars.next() {
+        if character != '\\' {
+            unescaped.push(character);
+        } else if let Some(escaped) = chars.next() {
+            unescaped.push(if escaped == 'n' { '\n' } else { escaped });
         }
     }
-    out
+    unescaped
 }
 
 fn first(set: &BTreeSet<String>) -> String {
     set.first().cloned().unwrap_or_default()
 }
 
-fn cut(s: &str) -> String {
-    match s.char_indices().nth(300) {
-        Some((i, _)) => format!("{}…", &s[..i]),
-        None => s.to_string(),
+fn cut(text: &str) -> String {
+    match text.char_indices().nth(300) {
+        Some((index, _)) => format!("{}…", &text[..index]),
+        None => text.to_string(),
     }
 }
