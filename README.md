@@ -1,217 +1,233 @@
-# det
+# det – deterministic gates for coding agents
 
-`det` puts deterministic gates around a coding agent. The agent proposes changes; commands decide whether they stand. Model thinking is paid for only when a gate shows the cheap attempt was not enough.
+A coding agent says the work is done. `det` makes it prove it.
 
-It combines four checks, each a command with an exit code:
+`det` wraps Claude Code, opencode or pi in a cycle of four phases – **spec, red, green,
+refactor** – and decides when each phase is complete with commands and exit codes: a
+TLA+ model checker, the tests, a strict type check, a naming lint and bugs seeded on
+purpose. The model never grades its own work, and "is anything missing?" is a count,
+not an opinion.
 
-- **Model checking** – the TLA+ spec is verified by TLC before any code is written.
-- **Spec conformance** – every transition of the code is compared with the state graph TLC exported from the spec.
-- **Tests, test first** – code is written only against a failing check.
-- **Seeded bugs** – `det` breaks the changed code one small edit at a time and requires some check to notice each one.
+```
+spec ──▶ red ──▶ green ──▶ refactor ──▶ red ──▶ …
+ │        │        │           │
+ │        │        │           └ every seeded bug must be detected
+ │        │        └ tests pass unchanged, code conforms to the spec, types check
+ │        └ a new test fails first
+ └ the model checker verifies the spec, and bugs seeded in the spec are detected
+```
 
-## Requirements
+**It is for projects where being correct matters more than being fast:** kernels,
+protocols, compilers, payment systems, consensus, cryptography. It is not for moving
+tickets quickly: a `det` run spends minutes of machine time to save a wrong line.
 
-- Python 3.13 or newer. `det` is a single file with no dependencies.
-- A TLA+ model checker that writes TLC's DOT dump, such as `npx tla` or TLC itself.
-- An agent with hooks: Claude Code, opencode or pi (see *Agents*). `det run` can launch any command-line agent, but only edits that pass through the hooks are kept.
-- bubblewrap (`bwrap`), for the sandbox of `det run` and for `offline`. Linux only.
-- Optional: the Python packages `tree-sitter` and `tree-sitter-<language>`, for `mutation = "syntax"`.
+## What it enforces
 
-## Use it in a project
+| Rule | How |
+|---|---|
+| The phase decides what can be edited | A hook refuses any edit outside the phase: only the spec in spec, only tests in red, only code in green. |
+| No writes around the hook | A file changed by a shell command (`cat >`, `sed -i`, a script) is restored after the command. Under `det run` the agent works in a bubblewrap sandbox where those files are read-only. |
+| Tests first | Red does not advance until a new test fails. A test file that does not parse is refused, so green is never asked to fix a broken test. |
+| Red has an end | The task file numbers its behaviours. Red is complete when each number has a test with that number in its name, counted only in tests written for this task. |
+| The code does what the spec says | `det` compares every transition of the code with the state graph the TLA+ model checker exported, and names the state and action that differ. |
+| Tests that prove nothing are rejected | In refactor, `det` seeds bugs one at a time (`>=` to `>`, `&&` to `||`, `+ 1`, a flipped boolean, an altered string…). A bug that no check detects fails the phase. |
+| Small steps | Green may change a bounded number of lines; a larger edit is refused before it happens. |
+| No blind retries | Failed checks spend an attempt budget. When it runs out, edits stop until a cause is written down. |
+| Wrong tests are corrected, not worked around | From green, `det dispute` sends a test back to red. A cycle has a bounded number of disputes. |
+| Readable names | A naming lint is a required check: single letters and abbreviations fail the refactor phase. |
+| Pinned tools | `det.toml` pins the version each tool prints; a different version stops the run. |
 
-1. Put a `det.toml` at the project root (see below).
-2. Describe the work in a task file, by default `TASK.md`: what to build and its contract.
-3. Add `.det/` to `.gitignore`. It holds the phase, the log and the last verified copy of the code.
-4. If the project already has code, run `det trust` once. Bugs are then seeded only in lines that change from that point on. Without it, the first cycle verifies the whole code base, which is slow.
-5. Run it:
-   - **Autonomous:** `det run` or `det run path/to/task.md`. It runs the phases itself, one short agent session per phase, and stops when nothing is missing or when a person is needed. It can be interrupted and started again; it resumes at the current phase.
-   - **Interactive:** `claude --plugin-dir /path/to/Determinist`, then work as usual. The hooks enforce the phases and the `determinist` skill explains them to the agent. For opencode and pi, see *Agents*.
+The cycle itself is specified in TLA+ ([`spec/Det.tla`](spec/Det.tla), 32 states), and
+this crate's own gate checks its state machine against that model.
 
-## Agents
+## Evidence
 
-The same five hooks exist for three agents. Each integration translates the agent's events and calls `det guard`, `det edited`, `det shell`, `det stop` and `det prompt`.
+`det` was first a Python script. This Rust version was written by Claude Haiku under
+that script, one module at a time, from a spec and one task file per module.
 
-| Agent | Integration | How it is loaded | `command` under `[agent]` |
-|---|---|---|---|
-| Claude Code | `hooks/hooks.json` | `--plugin-dir /path/to/Determinist` | `claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /path/to/Determinist --output-format json` |
-| opencode 2 | `opencode/det.ts` | `ln -s /path/to/Determinist/opencode/det.ts .opencode/plugins/det.ts` in the project | `opencode run {prompt} --model provider/model --auto --standalone --format json` |
-| pi | `pi/det.ts` | `-e /path/to/Determinist/pi/det.ts` | `pi -p {prompt} --model provider/model --thinking {effort} --mode json --no-session -e /path/to/Determinist/pi/det.ts` |
+| | |
+|---|---|
+| Port to Rust | 19 tasks, 102 Haiku sessions, 1 085 705 output tokens, **$1.67** |
+| End-to-end acceptance | 116 of 116 checks on two example projects (Python and Elixir) and a scripted agent |
+| Tests of the crate | TESTS_ROW |
+| Seeding every bug in this crate | SEEDING_ROW |
 
-- **opencode needs `--standalone`.** Without it `opencode run` hands the work to a background service, which runs outside the sandbox and does not see the session's environment.
-- **opencode's `patch` tool is refused.** The agent is told to use `edit` or `write`, which the guard can check.
-- **Tokens and cost** are read from each agent's JSON output and logged per session.
-- `{effort}` is optional in the command; a ladder of efforts still decides how many times a phase is retried.
+What the gates caught along the way, each with its evidence in
+[`LESSONS.md`](LESSONS.md):
 
-## det.toml
+- A test that contradicted the task's sorting rule and one that did not compile. Green
+  disputed both instead of bending the code.
+- A parser with two untested branches: seeded bugs at two lines survived until tests
+  pinned them.
+- A spec that let a dispute survive into the wrong phase. A seeded bug in the spec
+  showed it.
+- `@dataclass(frozen=True)` in the Python example: flipping it to `False` passed every
+  test, because nothing tested that a library cannot be changed in place.
+
+What they did not catch is in the same file, and it is the honest limit of the tool:
+**`det` verifies what the contract says, also when the contract is wrong.** A reader
+built from a made-up example of TLC's output passed every gate and read one state of
+265 from the real file. The [orchestrator skill](skills/determinist-orchestrator/SKILL.md)
+and the `sample` blocks below exist because of that.
+
+## Install
+
+Linux. Needs a recent Rust to build (edition 2024; built and tested with 1.100),
+`bubblewrap` for the sandbox, and whatever your checks run (for TLA+, Java and `npx`; the examples use the `tla` npm
+package).
+
+```sh
+git clone https://github.com/CRAG666/determinist
+cd determinist
+cargo install --path .
+det version
+```
+
+### Hook it into your agent
+
+| Agent | How |
+|---|---|
+| Claude Code | `claude --plugin-dir /path/to/determinist` (hooks and skills are in the plugin) |
+| opencode | link `opencode/det.ts` into `.opencode/plugins/` of the project |
+| pi | `pi -e /path/to/determinist/pi/det.ts` |
+
+## A project's `det.toml`
 
 ```toml
-spec = ["spec/*"]                 # files only editable in the spec phase
-tests = ["tests/**/*.py"]         # files editable in red and refactor
-src = ["library.py", "api.py"]    # files editable in green and refactor, and where bugs are seeded
-free = ["docs/**"]                # optional: files editable in any phase
-fix = "ruff format -q . && ruff check -q --fix-only ."   # optional: a tool repairs format, not the model
-mutation = "text"                 # optional: "syntax" seeds bugs on the syntax tree
-offline = false                   # optional: true runs the checks without network
+spec = ["spec/*"]
+tests = ["tests/**/*.py"]
+src = ["library.py", "api.py"]
+constants = ["settings.py"]
+fix = "ruff format -q ."
 
 [check]
-spec = "grep -q '^INVARIANTS' spec/Library.cfg && npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Library.tla"
+spec = "npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Library.tla"
 test = "python3 -m unittest discover -s tests --failfast"
+types = "basedpyright library.py api.py"
+names = "uvx --quiet pylint@4.2.1 library.py api.py tests"
 conformance = "python3 -m spec.conformance"
-static = "ruff format --check -q . && ruff check -q . && ty check -q ."
-vectors = "python3 -m checks.known_answers"   # optional: any other name is an extra check
+static = "ruff format --check -q . && ruff check -q ."
 
-[versions]                        # optional: a command and the exact output it must print
+[versions]
 "ruff --version" = "ruff 0.17.8"
 
-[agent]                           # only for `det run`
-command = "claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /path/to/Determinist --output-format json"
+[agent]
+command = "claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /path/to/determinist --output-format json"
 efforts = ["low", "medium", "high"]
-sandbox = true                    # the default; false runs sessions without bubblewrap
-
-[agent.phase_efforts]             # optional: another ladder for one phase
-red = ["medium", "high"]          # a wrong test costs the whole green ladder
-
-[limits]                          # optional, these are the defaults
-attempts = 3                      # failed checks per session before edits are blocked
-step_lines = 80                   # lines of code a green phase may change, net
-output_lines = 30                 # lines of a failing check shown to the model
-disputes = 2                      # times per cycle a green session may send a test back to red
-memory_gb = 6                     # memory each check and session may use; needs systemd
 ```
 
-`spec` and `test` are required: every project starts in the spec phase. Any other name under `[check]` is an extra check, for what a TLA+ spec cannot model: screenshots, known-answer vectors, an accuracy threshold, a contract test. Extra checks run with the tests in red, green and refactor, in the order they are written, and each seeded bug is run against them too, so keep them fast. Without `conformance` the code is checked by tests and seeded bugs alone. A file that matches no glob cannot be edited with the edit tools; list under `free` the ones the agent may edit in any phase. The Elixir equivalent is in `examples/library_ex/det.toml`.
+`spec`, `test`, `types` and `names` are required. `types` and `names` take a command
+or `false`; leaving one out is an error that names the usual command for the language.
+Any other key under `[check]` is a check of your own – screenshots, known-answer
+vectors, a fuzzer with a fixed seed – and runs with the tests.
 
-## The cycle
+Complete projects: [`examples/library_py`](examples/library_py) and
+[`examples/library_ex`](examples/library_ex).
 
-| Phase | Editable | Complete when |
-|---|---|---|
-| spec | spec | the model checker verifies the invariants and every bug seeded in the spec is detected |
-| red | tests | a check fails: a new test, or the code does not conform to the spec |
-| green | code | the tests pass unchanged since red and the code conforms to the spec |
-| refactor | code and tests | tests, conformance and static checks pass, and every seeded bug is detected |
+## Two ways to work
 
-Tests come first: red does not advance while there are no test files, even if the code already fails the spec. Refactor returns to red. New tests that already pass skip green.
+**Interactive.** Open your agent in the project. The hooks keep it inside the phase,
+and it moves on with `det next`.
 
-Every gate does two things before it decides:
-
-- It runs each command under `[versions]` and refuses to go on if one does not print the pinned text.
-- It runs every check with `PYTHONHASHSEED=0`, `TZ=UTC` and `LC_ALL=C.UTF-8`, and without network when `offline = true`.
-
-`det run` decides what to launch from the same gates:
-
-- A phase whose gate already passes gets no session.
-- A session starts at the first effort in `efforts`. If the gate still fails afterwards, the phase is repeated one level higher, with the failure in the prompt.
-- If it fails at the highest effort, `det run` exits with an error: a person has to look.
-- A green session that finds a test wrong does not work around it: it runs `det dispute`, and the cycle goes back to red so that the test is corrected.
-- Each session is told its limits up front: which files it may edit, how many lines of code it may change and how many failed checks it has.
-- Inside a session, the agent cannot stop while the phase's gate fails, up to `attempts` times.
-- The run ends when a red session finds nothing to add, or adds only tests that already pass.
-
-### The sandbox
-
-`det run` starts each session inside bubblewrap. `.det/`, `det.toml`, `det` itself and the files the phase may not edit are read-only for everything the session runs. The `det` commands and hooks inside the session do not touch the project: they send the request over a socket to `det run`, which runs it outside the sandbox. An agent cannot rewrite the phase, the log or the sealed copies.
-
-Interactive sessions have no sandbox.
-
-## Spec conformance
-
-The spec check must leave TLC's state graph at `.det/spec.dot` (`-dump dot,actionlabels`). The `conformance` command is an adapter kept with the spec. It explores the code breadth first from the initial state and prints one JSON line per step:
-
-```json
-{"init": {"available": {"#map": [["b1", 2]]}, "loans": {"#set": []}}}
-{"from": {...}, "action": "Loan(m1,b1)", "to": {...}}
-```
-
-States use the shapes TLC prints: objects for records, arrays for tuples, `{"#set": [...]}` for sets, `{"#map": [[key, value], ...]}` for functions. Action names match the spec's. Lines that do not start with `{` are ignored.
-
-`det` reports the first difference with the state and the action:
+**Driven.** `det run TASK.md` runs the whole cycle: one short agent session per phase,
+in a sandbox, at the lowest effort level first. The effort rises only when a session
+leaves the failure exactly as it was.
 
 ```
-the code accepts Loan(m3,b1) in state {"available":{"#map":[["b1",0],...]},...}; the spec forbids it
+RUN_OUTPUT
 ```
 
-A passing check reports how many of the spec's states the code reached, such as `265 of 265 spec states reached`. With one initial state and one outcome per action the count is always complete. A spec with several initial states or several outcomes for an action lets the code pick one, and the count shows how much of the spec was left unexercised.
+## The task file
 
-`examples/library_py/spec/conformance.py` and `examples/library_ex/spec/conformance.exs` are adapters of about thirty lines each. One spec is supported per `det.toml`; split a larger system into directories, each with its own.
+A task file is the contract a cheap model works from. `det` reads these parts of it:
 
-## Shell writes
+````markdown
+---
+step_lines: 200
+writes: src/reader.rs, tests/reader*.rs
+---
+# Reading the state graph
 
-Spec, tests, code and `det.toml` change only through the agent's edit tools, which the guard checks. `det` keeps a copy of each of those files as last accepted in `.det/sealed`. After every shell command, before every edit, when the agent stops and after every `det run` session, a file that differs from its copy is put back, and a file that appeared is removed. The agent is told which files were restored, and the rejected version is kept in `.det/rejected` with a `.rejected` suffix.
+- B0301: a node line gives the state its label holds
+- B0302: text after the label on a node line is ignored
 
-A person's changes are accepted when they send a prompt or start `det run`. Changes made by hand while the agent is working are restored like any other; recover them from `.det/rejected`.
+```sample
+$ head -2 samples/graph.dot
+strict digraph DiskGraph {
+node [shape=box,style=rounded]
+```
+
+```example
+$ reader samples/graph.dot | head -1
+265 states
+```
+````
+
+| Part | What `det` does with it |
+|---|---|
+| `- B0301:` numbered behaviours | Red is complete when each number has a test named after it. A number an older test already carries is refused. |
+| `sample` blocks | What the tools around the code print today. Run before any session; a sample that does not match stops the run. |
+| `example` blocks | What the code must do when the task is done. Run as a check in every phase. |
+| `writes` | The files the task may change. Two open tasks may not share one. |
+| `step_lines` | The most lines green may change in this task. |
+| `kind: refactor` | A task that changes no behaviour: straight to refactor, every check as the gate. |
+
+`det task check FILE` checks a contract before anything runs.
 
 ## Seeded bugs
 
-In refactor, `det` applies one change at a time and runs the tests and the conformance check against it:
-
-- operators: `>=`/`>`, `<=`/`<`, `==`/`!=`, `+`/`-`, `and`/`or`, `&&`/`||`, dropping `not`
-- integers: `n` becomes `n + 1`
-- strings without spaces, such as `"no_copies"`, and `:atoms`: a character is appended
-
-Comments, docstrings and strings with spaces are left alone. If every check still passes with a change, the phase fails and names the file, the line and the change.
-
-A check that runs out of time on a seeded bug is run again with ten times the limit. Only a bug that still hangs counts as detected by timeout.
-
-By default the changes are found in the text of each line. With `mutation = "syntax"` they are found on the syntax tree, for `.py`, `.ex`, `.exs`, `.js`, `.go`, `.rs` and `.rb` files: operators are matched as tokens, so spacing does not matter and nothing inside a string or a comment is touched. Other files keep the text rules. Python and Elixir are the two that have been tried.
-
-After the first accepted cycle, bugs are seeded only in the lines that changed. Changing a test file that was already accepted makes the next gate seed the whole code base again, so new tests belong in new files. `det mutate` seeds everything on demand.
-
-## Seeded bugs in the spec
-
-In the spec phase, after the model checker passes, `det` seeds bugs in each `.tla` file the same way: comparison and arithmetic operators, `=`/`#`, `\in`/`\notin`, `/\`/`\/` between two expressions, and integers. For each one it runs the model checker again and reads the state graph. A bug is detected when:
-
-- the model checker fails, because an invariant is violated or the spec no longer parses; or
-- the graph only lost states or transitions, which the conformance check would notice in the code.
-
-A bug survives when the model checker passes and the graph is the same or has new behaviour. That is behaviour no invariant forbids, or text that changes nothing in the model. The phase fails and names the line and the change.
-
-Keep the model's constants in the `.cfg` file. A constant defined in the `.tla` file is seeded too, and no invariant written in terms of it can notice.
+| | |
+|---|---|
+| Where | In copies of the project, several at a time. The working tree is never changed. |
+| Rules | Rust and Python: on the syntax tree (tree-sitter). Other languages: on text, skipping comments and strings. `.tla` files have their own rules. |
+| Compile once | Rust: every bug is compiled into one build, switched off, and a test run turns one on through `DET_BUG`. Bugs that do not compile are found by halving, remembered, and seeded the plain way. |
+| Scope | After the first accepted cycle, only the lines that changed. |
+| Memory | A verdict is kept under the hash of the seeded code and its tests, and reused. |
+| Time limits | A bug that only ran out of time is tried again alone with twice the time before it counts. |
+| Constants | Files listed under `constants` hold values with no observable effect. Only a person edits them and nothing in them is seeded. |
+| Objections | A session may say that a surviving bug cannot be told apart by any test (`det object`). The phase goes on, and a person settles it before the task is accepted. |
 
 ## Commands
 
-| Command | What it does |
+| Command | |
 |---|---|
-| `det run [task]` | runs the whole cycle with one agent session per phase |
-| `det status` | phase, attempts used, lines changed in green against the limit |
-| `det test` | runs the current phase's gate without advancing |
-| `det next` | runs the gate and advances (interactive use) |
-| `det spec` | from red, reopens the spec phase |
-| `det dispute "test: why"` | from green, sends a wrong test back to red |
-| `det hypothesis "cause"` | resets the attempt budget (interactive use) |
-| `det mutate` | seeds bugs in all the code and reports the first survivor |
-| `det trust` | takes the current code and tests as verified |
-
-`.det/log.jsonl` records every check, denied edit, surviving bug and session, with tokens and cost when the agent reports them.
+| `det status` | phase, attempts used, lines green may still change |
+| `det test` | run the checks of the phase without advancing |
+| `det next` | run them and advance |
+| `det spec` | from red, reopen the spec |
+| `det dispute "test: why"` | from green, send a wrong test back to red |
+| `det hypothesis "cause"` | write down a cause and get the attempt budget back |
+| `det object "file:line why"` | leave a surviving bug to a person |
+| `det settle` | a person takes the objections as looked at |
+| `det mutate` | seed every bug in all the code |
+| `det trust` | a person takes the current code as verified |
+| `det run [TASK]` | drive the whole cycle with agent sessions |
+| `det task start NAME [TASK]` | open a task in its own git worktree |
+| `det task accept NAME` | merge it back |
+| `det task check TASK` | check a contract |
+| `det spent TOKENS USD [NOTE]`, `det cost` | count the orchestrator's cost next to the workers' |
 
 ## Limits
 
-- **Interactive sessions can forge `.det/`.** Without the sandbox of `det run`, an agent that deliberately rewrites `.det/` can cheat. The agent's own permission system is the defence there.
-- **Shell writes outside the globs are not seen.** The edit tools refuse a file that matches no glob, but a shell command can still create or change one. Only files matched by `spec`, `tests` and `src`, and `det.toml`, are sealed.
-- **A seeded bug that cannot alter behaviour blocks the gate** until that line is rewritten, in either mutation mode. Code that no check can run, such as a program's entry point, should live outside `src`.
-- **Unstable tests are not detected.** Each gate runs the tests once, so a test that depends on time, order or chance can pass a gate it should fail.
-- **Cost of seeding.** The test command runs once per seeded bug. Keep it fast and fail-fast. Suites that take under a second cost about a second per bug, because `det` waits for the clock so that build caches notice each change.
-- **The first green after a spec implements the whole specified component**, because conformance compares the full state graph. Set `step_lines` to fit it.
-- **The spec decides what conformance means.** Seeded spec bugs show behaviour that no invariant forbids, but not behaviour the spec should allow and does not.
-- **Details outside the spec** are only as verified as the tests the agent writes for them.
+- **Slow in wall-clock time.** Cheap in money, but each gate runs real checks, and
+  seeding re-runs them once per bug.
+- **It does not judge design.** It checks behaviour, types, format and names. Whether
+  the module boundaries are the right ones is still a person's call.
+- **The contract is yours.** A wrong spec or task file is verified as rigorously as a
+  right one. Ask the questions first; write `sample` blocks from real output.
+- **Linux only**, because of bubblewrap and `systemd-run`.
+- **Syntax-tree rules exist for Rust and Python.** Other languages get the text rules.
+- **Compile once assumes checks run the code.** A check that reads the source text
+  sees the switches; set `compile_once = false` for such a project.
 
-## What it costs
+## Documents
 
-Measured on the library task in `eval/`, one run per row, Claude Haiku, same task file: These runs predate the sandbox and the seeded spec bugs, which add time to each gate but no tokens.
+- [`LESSONS.md`](LESSONS.md) – what building `det` with `det` showed, with the evidence and the cost of every task.
+- [`docs/spec-patterns.md`](docs/spec-patterns.md) – writing TLA+ that survives seeded bugs.
+- [`skills/determinist/SKILL.md`](skills/determinist/SKILL.md) – what a worker agent is told.
+- [`skills/determinist-orchestrator/SKILL.md`](skills/determinist-orchestrator/SKILL.md) – how to write the spec and the contracts.
+- [`tasks/`](tasks) – the 32 contracts this crate was built from.
 
-| Setup | Output tokens | Sessions | Result |
-|---|---|---|---|
-| No det, effort max | 104 247 | 1 | correct |
-| No det, effort low | 6 268 | 1 | correct |
-| `det run`, tests first, red at medium and green at low | 14 644 | 3 | correct, and verified against the spec and by seeded bugs; no gate failed |
+## Licence
 
-"Correct" means the code passes a reference test suite that reaches the 265 states TLC finds, and the tests written detect four hand-seeded bugs. On a task this easy the model is right at low effort without help, so `det` costs a bit more than twice the tokens of the plain low-effort run and about a seventh of the max-effort one. What it adds is that nothing has to be taken on trust.
-
-One earlier run shows the other side. With red at low effort, the test session wrote a test that the spec forbids. Green could not satisfy it at any effort, the conformance check rejected the attempt to bend the code, and `det run` stopped for a person after 20k tokens. That is why red starts at medium effort and green can dispute a test.
-
-## Checking det itself
-
-```
-python3 eval/scenario.py
-```
-
-It drives every gate on the Python and Elixir examples, and a full `det run` with a scripted agent that is wrong at low effort and right at medium.
+AGPL-3.0-or-later. See [`LICENSE`](LICENSE).

@@ -72,8 +72,9 @@ BudgetSteps ==
     ]_vars
 ```
 
-List them under `PROPERTIES` in the `.cfg`. The spec check of `det.toml` refuses a
-`.cfg` without `INVARIANTS`; do the same for `PROPERTIES` once the spec has them.
+List them under `PROPERTIES` in the `.cfg`. The spec check in this repository's
+`det.toml` refuses a `.cfg` without `INVARIANTS`; do the same for `PROPERTIES` once
+the spec has them.
 
 ## The conformance command
 
@@ -83,8 +84,8 @@ command is a small adapter kept next to the spec. It explores the code breadth f
 from the initial state and prints one JSON line per step:
 
 ```json
-{"init": {"phase": "spec", "budget": 3}}
-{"from": {"phase": "spec", "budget": 3}, "action": "SpecVerified", "to": {"phase": "red", "budget": 3}}
+{"init":{"phase":"spec","budget":2,"allowance":2,"disputed":false}}
+{"from":{"phase":"spec","budget":2,"allowance":2,"disputed":false},"action":"GateFailed","to":{"phase":"spec","budget":1,"allowance":2,"disputed":false}}
 ```
 
 States use the checker's shapes: objects for records, arrays for tuples,

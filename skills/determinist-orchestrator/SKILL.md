@@ -47,12 +47,12 @@ What the module is for, in two or three sentences.
 ```sample
 $ head -2 samples/graph.dot
 strict digraph DiskGraph {
-1 [label="x = 0",style = filled]
+node [shape=box,style=rounded]
 ```
 
 ```example
 $ reader samples/graph.dot | head -1
-1 states
+265 states
 ```
 ````
 
