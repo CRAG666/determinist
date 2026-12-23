@@ -5,6 +5,7 @@ fix = "mix format"
 
 [check]
 types = false
+names = false
 spec = "grep -q '^INVARIANTS' spec/Library.cfg && npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Library.tla"
 test = "mix test --max-failures 1"
 conformance = "mix run --no-start spec/conformance.exs"

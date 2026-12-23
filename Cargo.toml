@@ -1,6 +1,9 @@
 [package]
 name = "det"
-version = "0.2.0"
+version = "0.3.0"
+description = "Deterministic gates around coding agents: a TLA+ spec, tests first, and seeded bugs decide when work is done"
+license = "AGPL-3.0-or-later"
+repository = "https://github.com/CRAG666/determinist"
 edition = "2024"
 
 [[bin]]

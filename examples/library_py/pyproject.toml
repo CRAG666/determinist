@@ -1,2 +1,17 @@
 [tool.basedpyright]
 typeCheckingMode = "strict"
+
+[tool.pylint.main]
+disable = ["all"]
+enable = ["invalid-name", "disallowed-name"]
+
+[tool.pylint.basic]
+variable-rgx = "[a-z_][a-z0-9_]{2,}$"
+argument-rgx = "[a-z_][a-z0-9_]{2,}$"
+attr-rgx = "[a-z_][a-z0-9_]{2,}$"
+function-rgx = "[a-z_][a-z0-9_]{2,}$"
+method-rgx = "[a-z_][a-z0-9_]{2,}$"
+bad-names = ["cmd", "tmp", "res", "ret", "val", "idx", "buf", "cfg", "ctx", "out", "err", "msg", "num", "obj", "arr", "pos", "ptr", "fmt", "arg"]
+
+[tool.pylint.reports]
+score = false

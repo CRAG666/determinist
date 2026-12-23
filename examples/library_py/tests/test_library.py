@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import FrozenInstanceError
 from functools import reduce
 
 from library import MAX_LOANS, Library, Rejected, add_book, give_back, loan
@@ -85,3 +86,10 @@ class AddBook(unittest.TestCase):
     def test_adding_an_existing_book_adds_copies(self):
         library = add_book(add_book(Library(), "b1", 2), "b1", 3)
         self.assertEqual(library.available, {"b1": 5})
+
+
+class Immutable(unittest.TestCase):
+    def test_a_library_cannot_be_changed_in_place(self):
+        library = stocked()
+        with self.assertRaises(FrozenInstanceError):
+            setattr(library, "loans", frozenset())  # noqa: B010 – a plain assignment fails the type check
