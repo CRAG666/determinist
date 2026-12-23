@@ -552,7 +552,7 @@ fn refactor_surviving_bug_fails_with_the_report() {
     assert_eq!(entry["phase"], "refactor");
     assert_eq!(entry["scope"], "all the code");
     assert_eq!(entry["passed"], Value::Bool(false));
-    assert_eq!(entry["mutants"], 1);
+    assert_eq!(entry["mutants"], 2);
     assert_eq!(entry["timeouts"], 0);
     assert_eq!(entry["survivor"], "src/a.py:1 `>=` → `>`");
 }

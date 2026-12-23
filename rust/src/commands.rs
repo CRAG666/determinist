@@ -233,11 +233,11 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
         }
         seconds = report.seconds;
     }
-    let seeding = match verify::seed_code(root, config, true, seconds) {
+    let seeding = match verify::seed_in_copies(root, config, Phase::Refactor, true, seconds) {
         Ok(seeding) => seeding,
         Err(message) => return Ok(refusal(&message)),
     };
-    match seeding.survivor {
+    match seeding.survivors.first() {
         Some(change) => Ok(Output {
             code: 1,
             stdout: format!(

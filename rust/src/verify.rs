@@ -6,13 +6,20 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use serde_json::json;
+
 use crate::checks::{self, Conformance};
-use crate::config::Config;
+use crate::config::{self, Config};
+use crate::copies;
 use crate::exec;
 use crate::files::{self, Globs, Kind};
 use crate::graph;
 use crate::mutate::{self, Rules};
 use crate::seeding::{self, first_survivor};
+use crate::state::Phase;
+use crate::store;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seeding {
@@ -328,6 +335,143 @@ pub fn seed_code(
             "the changed lines"
         },
     })
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Report {
+    pub survivors: Vec<String>,
+    pub count: usize,
+    pub timeouts: usize,
+    pub scope: &'static str,
+}
+
+pub fn survivors_file(root: &Path) -> PathBuf {
+    root.join(".det").join("survivors.txt")
+}
+
+fn changed_in(
+    root: &Path,
+    copy: &Path,
+    originals: &[(PathBuf, String)],
+) -> Option<(PathBuf, String)> {
+    originals.iter().find_map(|(path, before)| {
+        let rel = path.strip_prefix(root).ok()?;
+        let now = fs::read_to_string(copy.join(rel)).ok()?;
+        (now != *before).then(|| (path.clone(), now))
+    })
+}
+
+fn write_survivors(root: &Path, survivors: &[String]) -> io::Result<()> {
+    let file = survivors_file(root);
+    if survivors.is_empty() {
+        return match fs::remove_file(&file) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        };
+    }
+    fs::create_dir_all(root.join(".det"))?;
+    let text: String = survivors.iter().map(|s| format!("{s}\n")).collect();
+    fs::write(file, text)
+}
+
+pub fn seed_code_in_copies(
+    root: &Path,
+    config: &Config,
+    phase: Phase,
+    everything: bool,
+    seconds: f64,
+    jobs: u64,
+) -> Result<Report, String> {
+    let all = everything || tests_changed(root, config);
+    let verified = root.join(".det/verified");
+    let wanted = |path: &Path| -> Option<BTreeSet<usize>> {
+        if all {
+            return None;
+        }
+        let original = path
+            .strip_prefix(root)
+            .ok()
+            .and_then(|r| fs::read_to_string(verified.join(r)).ok());
+        let text = fs::read_to_string(path).unwrap_or_default();
+        Some(mutate::new_lines(original.as_deref(), &text))
+    };
+    let paths = files::files(root, &config.src);
+    let limit = mutant_timeout(config, seconds);
+    let originals: Vec<(PathBuf, String)> = paths
+        .iter()
+        .map(|path| (path.clone(), fs::read_to_string(path).unwrap_or_default()))
+        .collect();
+    let focused: BTreeSet<PathBuf> = paths
+        .iter()
+        .filter(|path| focus_run(root, config, path, limit).is_some_and(|out| out.passed))
+        .cloned()
+        .collect();
+    let timeouts = AtomicUsize::new(0);
+    let detected = |copy: &Path| {
+        if let Some((path, text)) = changed_in(root, copy, &originals)
+            && focused.contains(&path)
+        {
+            let key = verdict_key(root, config, &path, &text);
+            if key.as_deref().is_some_and(|k| remembered(root, k)) {
+                return true;
+            }
+            if focus_run(copy, config, &path, limit)
+                .is_some_and(|out| !out.passed && !out.timed_out)
+            {
+                if let Some(key) = &key {
+                    let _ = remember(root, key);
+                }
+                return true;
+            }
+        }
+        match judged(copy, config, seconds) {
+            Judged::Passed => false,
+            Judged::Failed => true,
+            Judged::Slow => {
+                timeouts.fetch_add(1, Ordering::SeqCst);
+                true
+            }
+        }
+    };
+    let announce = |label: &str| {
+        let _ = store::log(root, phase, json!({"seeding": label}));
+    };
+    let outcome = copies::seed(
+        root,
+        &paths,
+        Rules::Code,
+        &wanted,
+        jobs as usize,
+        &announce,
+        &detected,
+    )
+    .map_err(|e| e.to_string())?;
+    write_survivors(root, &outcome.survivors).map_err(|e| e.to_string())?;
+    Ok(Report {
+        survivors: outcome.survivors,
+        count: outcome.count,
+        timeouts: timeouts.into_inner(),
+        scope: if all {
+            "all the code"
+        } else {
+            "the changed lines"
+        },
+    })
+}
+
+pub fn seed_in_copies(
+    root: &Path,
+    config: &Config,
+    phase: Phase,
+    everything: bool,
+    seconds: f64,
+) -> Result<Report, String> {
+    let jobs = match fs::read_to_string(root.join("det.toml")) {
+        Ok(text) => config::jobs(&text)?,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => 4,
+        Err(e) => return Err(e.to_string()),
+    };
+    seed_code_in_copies(root, config, phase, everything, seconds, jobs)
 }
 
 pub fn seed_spec(root: &Path, config: &Config, seconds: f64) -> Result<Option<Seeding>, String> {

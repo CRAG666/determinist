@@ -331,13 +331,13 @@ fn refactor(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io:
     if !plain(root, config, Phase::Refactor, "static", run)? {
         return Ok(Verdict::Fail("the static checks fail".to_string()));
     }
-    let seeding = match verify::seed_code(root, config, false, run.slowest) {
+    let seeding = match verify::seed_in_copies(root, config, Phase::Refactor, false, run.slowest) {
         Ok(seeding) => seeding,
         Err(message) => return Ok(Verdict::Refuse(message)),
     };
-    let entry = json!({"check": "mutation", "scope": seeding.scope, "passed": seeding.survivor.is_none(), "mutants": seeding.count, "timeouts": seeding.timeouts, "survivor": seeding.survivor});
+    let entry = json!({"check": "mutation", "scope": seeding.scope, "passed": seeding.survivors.is_empty(), "mutants": seeding.count, "timeouts": seeding.timeouts, "survivor": seeding.survivors.first(), "survivors": seeding.survivors});
     store::log(root, Phase::Refactor, entry)?;
-    match seeding.survivor {
+    match seeding.survivors.first() {
         Some(change) => {
             run.lines.push(format!("[det] mutation: failed. With the change {change} every check still passes. That code is unverified: remove it if nothing requires it, or add the test that tells the difference"));
             Ok(Verdict::Fail("a seeded bug survives".to_string()))

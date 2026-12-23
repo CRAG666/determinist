@@ -112,6 +112,23 @@ fn table<'a>(t: &'a Table, key: &str) -> Result<Option<&'a Table>, String> {
     }
 }
 
+pub fn jobs(text: &str) -> Result<u64, String> {
+    let root: Table = text
+        .parse()
+        .map_err(|e| format!("det.toml is not valid TOML: {e}"))?;
+    let Some(limits) = table(&root, "limits")? else {
+        return Ok(4);
+    };
+    match limits.get("jobs") {
+        None => Ok(4),
+        Some(v) => v
+            .as_integer()
+            .and_then(|n| u64::try_from(n).ok())
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| wrong("jobs")),
+    }
+}
+
 pub fn parse(text: &str) -> Result<Config, String> {
     let root: Table = text
         .parse()

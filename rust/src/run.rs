@@ -198,6 +198,10 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 )?;
                 let mut report = gate.lines.clone();
                 report.push(reason);
+                if let Ok(text) = fs::read_to_string(verify::survivors_file(root)) {
+                    report.push("Seeded bugs that survive:".to_string());
+                    report.extend(text.lines().map(str::to_string));
+                }
                 let lines = (taskfile::step_limit(root, config) as usize)
                     .saturating_sub(verify::green_lines(root, config, None))
                     as u32;
