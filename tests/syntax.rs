@@ -432,3 +432,22 @@ fn text_that_does_not_parse_is_still_walked() {
     let found = rust("fn f() { let x = a >= 2; }\nfn broken(\n");
     assert_eq!(edits(&found), vec![pair(">=", ">"), pair("2", "3")]);
 }
+
+#[test]
+fn rust_swaps_the_presence_and_success_questions() {
+    let text = "fn ask(value: Option<u8>, done: Result<u8, u8>) -> bool {\n    value.is_some() || value.is_none() || done.is_ok() || done.is_err()\n}\n";
+    let changes: Vec<(String, String)> =
+        det::syntax::mutants(det::syntax::Language::Rust, text, None)
+            .into_iter()
+            .filter(|mutant| mutant.original.starts_with("is_"))
+            .map(|mutant| (mutant.original, mutant.changed))
+            .collect();
+    let expected = [
+        ("is_some", "is_none"),
+        ("is_none", "is_some"),
+        ("is_ok", "is_err"),
+        ("is_err", "is_ok"),
+    ]
+    .map(|(original, changed)| (original.to_string(), changed.to_string()));
+    assert_eq!(changes, expected);
+}

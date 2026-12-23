@@ -526,6 +526,10 @@ fn inspect(node: Node, text: &str, fixed: bool, found: &mut Vec<Site>) {
             let swapped = match source(field, text) {
                 "min" => Some("max"),
                 "max" => Some("min"),
+                "is_some" => Some("is_none"),
+                "is_none" => Some("is_some"),
+                "is_ok" => Some("is_err"),
+                "is_err" => Some("is_ok"),
                 _ => None,
             };
             if let Some(swapped) = swapped {
