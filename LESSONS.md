@@ -53,6 +53,38 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | Names must read well to a person. The owner cares about this a great deal. | The agents' code is small and correct but its names are not: `g`, `cmd`, `out` in `verify.rs`; `r`, `n`, `i` in the parser. The step limit rewards short code and no gate looks at names. Clippy's `min_ident_chars` and `disallowed_names`, with a list of common abbreviations, report 187 names in 12 of the 14 modules written so far. | A `names` check under `[check]`, so that it runs in red, green and refactor: for Rust, `cargo clippy` with those two lints denied and a `clippy.toml` that sets the minimum length and the abbreviations refused. Each language gets its linter's equivalent. Rename the existing code once, as a task of its own, before more code is written. |
 | A task that only restructures code has no way into the cycle. | Renaming 187 identifiers changes no behaviour, so no test can fail first. The cycle only starts from a failing check. | The `names` check gives this one a failing check to start from. In general the Rust det needs a refactor-only task: start in refactor, with every check as the gate. |
 
+## Plan for the next version
+
+### Faster, and still deterministic
+
+A verdict stays deterministic as long as it is a pure function of the code, the tests
+and the seeded bug. Each change below keeps that.
+
+| Problem | Change | Why the verdict is the same |
+|---|---|---|
+| Every seeded bug recompiles the project. | Compile once with every bug inside, each switched off, and switch one on through an environment variable when the tests run. | The same bug gives the same result; only the moment of compiling moves. |
+| Bugs are tried one after another. | Try them at the same time, each in its own copy of the project, and always report the survivor with the lowest number. | The result does not depend on which finishes first. |
+| Every bug runs every test. | Run only the tests that reach the changed line, from a coverage map. | The map is computed from the same code; without one, all tests run. |
+| Changing an accepted test seeds everything again. | Keep each verdict under the hash of (code, tests, bug) and reuse what did not change. | Same input, same stored verdict. |
+| One session per surviving constant. | Report every survivor at once, not the first. | It is the same list, handed over in one piece. |
+| Constants that do not matter get pinned by tests. | A constants file that only a person edits and that is not seeded. | The rule is fixed and the agent cannot use it as a way out. |
+| Red never ends. | The contract numbers its behaviours; red is complete when each number has a test with that number in its name. | It is a count, not the model's opinion on whether something is missing. |
+| The effort ladder climbs while the agent makes progress. | Raise the effort only when the failure's hash equals the previous one. | Comparing two hashes is a computation. |
+
+The first two give most of the gain. The red one matters most in another way: "is
+anything missing?" is the only decision in the cycle that a model takes today.
+
+### The orchestrator
+
+An expensive model writes the spec and the contracts, and cheap models carry them out.
+That is the architecture, not a defect. Three things are missing for that role to work.
+
+| Missing | Evidence | Change |
+|---|---|---|
+| The operator's chores are not commands. | Opening a task in its own checkout, merging an accepted branch, restarting an interrupted run and choosing the step limit were all done by hand with git and the shell. | Make each one a `det` command, so that the orchestrator only decides and `det` always acts the same way. |
+| Nothing verifies the orchestrator's contracts. | The TLA+ spec goes through seeded bugs; a task file goes through nothing. A wrong contract is verified with great rigour. | Make the example tables of a contract executable: `det` turns them into tests before any session starts, so a contradiction shows in seconds and not after a dispute. |
+| The orchestrator's cost is not counted. | The cost table below holds only the Haiku sessions. Writing 19 contracts, watching runs and merging branches was done by the expensive model and was not measured; it is surely several times more. | Log the orchestrator's tokens next to the workers', and report the total. That is the number to bring down. |
+
 ## Cost so far
 
 | Task | Sessions | Output tokens | Cost | Disputes | Survivors |
