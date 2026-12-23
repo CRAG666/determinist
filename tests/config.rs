@@ -5,24 +5,25 @@ use std::fmt::Debug;
 const BASE: &str = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
 
 fn ok(text: &str) -> Config {
-    parse(text).unwrap_or_else(|e| panic!("expected Ok, got Err({e})"))
+    parse(text).unwrap_or_else(|error| panic!("expected Ok, got Err({error})"))
 }
 
 fn err(text: &str) -> String {
     match parse(text) {
-        Ok(c) => panic!("expected Err, got Ok({c:?})"),
-        Err(e) => e,
+        Ok(config) => panic!("expected Err, got Ok({config:?})"),
+        Err(error) => error,
     }
 }
 
-fn pairs(v: &[(&str, &str)]) -> Vec<(String, String)> {
-    v.iter()
-        .map(|(a, b)| (a.to_string(), b.to_string()))
+fn pairs(entries: &[(&str, &str)]) -> Vec<(String, String)> {
+    entries
+        .iter()
+        .map(|(key, value)| (key.to_string(), value.to_string()))
         .collect()
 }
 
-fn strings(v: &[&str]) -> Vec<String> {
-    v.iter().map(|s| s.to_string()).collect()
+fn strings(items: &[&str]) -> Vec<String> {
+    items.iter().map(|item| item.to_string()).collect()
 }
 
 fn assert_traits<T: Clone + Debug + PartialEq>() {}
@@ -36,43 +37,43 @@ fn structs_derive_clone_debug_partial_eq() {
 
 #[test]
 fn minimal_file_gives_defaults() {
-    let c = ok(BASE);
-    assert!(c.spec.is_empty());
-    assert!(c.tests.is_empty());
-    assert!(c.src.is_empty());
-    assert!(c.free.is_empty());
-    assert_eq!(c.fix, None);
-    assert!(!c.syntax_mutation);
-    assert!(!c.offline);
-    assert_eq!(c.versions, Vec::new());
-    assert_eq!(c.agent, None);
+    let config = ok(BASE);
+    assert!(config.spec.is_empty());
+    assert!(config.tests.is_empty());
+    assert!(config.src.is_empty());
+    assert!(config.free.is_empty());
+    assert_eq!(config.fix, None);
+    assert!(!config.syntax_mutation);
+    assert!(!config.offline);
+    assert_eq!(config.versions, Vec::new());
+    assert_eq!(config.agent, None);
     assert_eq!(
-        c.checks,
+        config.checks,
         pairs(&[("spec", "s"), ("test", "t"), ("types", "ty")])
     );
 }
 
 #[test]
 fn limits_defaults() {
-    let l = ok(BASE).limits;
-    assert_eq!(l.attempts, 3);
-    assert_eq!(l.step_lines, 80);
-    assert_eq!(l.output_lines, 30);
-    assert_eq!(l.mutant_timeout_floor, 10);
-    assert_eq!(l.mutant_timeout_factor, 10);
-    assert_eq!(l.check_seconds, 600);
-    assert_eq!(l.session_seconds, 900);
-    assert_eq!(l.disputes, 2);
+    let limits = ok(BASE).limits;
+    assert_eq!(limits.attempts, 3);
+    assert_eq!(limits.step_lines, 80);
+    assert_eq!(limits.output_lines, 30);
+    assert_eq!(limits.mutant_timeout_floor, 10);
+    assert_eq!(limits.mutant_timeout_factor, 10);
+    assert_eq!(limits.check_seconds, 600);
+    assert_eq!(limits.session_seconds, 900);
+    assert_eq!(limits.disputes, 2);
 }
 
 #[test]
 fn limits_override_keeps_other_defaults() {
     let text = format!("{BASE}[limits]\nattempts = 5\ndisputes = 0\n");
-    let l = ok(&text).limits;
-    assert_eq!(l.attempts, 5);
-    assert_eq!(l.disputes, 0);
-    assert_eq!(l.step_lines, 80);
-    assert_eq!(l.session_seconds, 900);
+    let limits = ok(&text).limits;
+    assert_eq!(limits.attempts, 5);
+    assert_eq!(limits.disputes, 0);
+    assert_eq!(limits.step_lines, 80);
+    assert_eq!(limits.session_seconds, 900);
 }
 
 #[test]
@@ -103,12 +104,12 @@ fn glob_lists_and_fix_are_read() {
         "spec = [\"spec/*\"]\ntests = [\"tests/**/*.rs\", \"t2.rs\"]\n\
          src = [\"src/**/*.rs\"]\nfree = [\"docs/**\"]\nfix = \"cargo fmt\"\n{BASE}"
     );
-    let c = ok(&text);
-    assert_eq!(c.spec, strings(&["spec/*"]));
-    assert_eq!(c.tests, strings(&["tests/**/*.rs", "t2.rs"]));
-    assert_eq!(c.src, strings(&["src/**/*.rs"]));
-    assert_eq!(c.free, strings(&["docs/**"]));
-    assert_eq!(c.fix, Some("cargo fmt".to_string()));
+    let config = ok(&text);
+    assert_eq!(config.spec, strings(&["spec/*"]));
+    assert_eq!(config.tests, strings(&["tests/**/*.rs", "t2.rs"]));
+    assert_eq!(config.src, strings(&["src/**/*.rs"]));
+    assert_eq!(config.free, strings(&["docs/**"]));
+    assert_eq!(config.fix, Some("cargo fmt".to_string()));
 }
 
 #[test]
@@ -141,17 +142,17 @@ fn checks_keep_file_order() {
 #[test]
 fn types_false_leaves_types_out() {
     let text = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = false\n";
-    let c = ok(text);
-    assert_eq!(c.checks, pairs(&[("spec", "s"), ("test", "t")]));
-    assert_eq!(c.check("types"), None);
+    let config = ok(text);
+    assert_eq!(config.checks, pairs(&[("spec", "s"), ("test", "t")]));
+    assert_eq!(config.check("types"), None);
 }
 
 #[test]
 fn types_command_is_a_check() {
-    let c = ok(BASE);
-    assert_eq!(c.check("types"), Some("ty"));
-    assert_eq!(c.check("spec"), Some("s"));
-    assert_eq!(c.check("missing"), None);
+    let config = ok(BASE);
+    assert_eq!(config.check("types"), Some("ty"));
+    assert_eq!(config.check("spec"), Some("s"));
+    assert_eq!(config.check("missing"), None);
 }
 
 #[test]
@@ -191,12 +192,12 @@ fn agent_defaults() {
     let text = format!(
         "{BASE}[agent]\ncommand = \"claude -p {{prompt}}\"\nefforts = [\"low\", \"high\"]\n"
     );
-    let a = ok(&text).agent.expect("agent present");
-    assert_eq!(a.command, "claude -p {prompt}");
-    assert_eq!(a.efforts, strings(&["low", "high"]));
-    assert_eq!(a.phase_efforts, BTreeMap::new());
-    assert!(a.sandbox);
-    assert_eq!(a.task, "TASK.md");
+    let agent = ok(&text).agent.expect("agent present");
+    assert_eq!(agent.command, "claude -p {prompt}");
+    assert_eq!(agent.efforts, strings(&["low", "high"]));
+    assert_eq!(agent.phase_efforts, BTreeMap::new());
+    assert!(agent.sandbox);
+    assert_eq!(agent.task, "TASK.md");
 }
 
 #[test]
@@ -205,12 +206,12 @@ fn agent_values_are_read() {
         "{BASE}[agent]\ncommand = \"run {{prompt}}\"\nefforts = [\"low\"]\n\
          sandbox = false\ntask = \"X.md\"\n\n[agent.phase_efforts]\nred = [\"medium\", \"high\"]\n"
     );
-    let a = ok(&text).agent.expect("agent present");
-    assert!(!a.sandbox);
-    assert_eq!(a.task, "X.md");
+    let agent = ok(&text).agent.expect("agent present");
+    assert!(!agent.sandbox);
+    assert_eq!(agent.task, "X.md");
     let mut want = BTreeMap::new();
     want.insert("red".to_string(), strings(&["medium", "high"]));
-    assert_eq!(a.phase_efforts, want);
+    assert_eq!(agent.phase_efforts, want);
 }
 
 #[test]
