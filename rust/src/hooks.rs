@@ -74,7 +74,11 @@ fn shown(path: &Path) -> String {
 
 fn load_config(root: &Path) -> Result<Config, Answer> {
     let text = fs::read_to_string(root.join("det.toml"))?;
-    parse(&text).map_err(fail)
+    let config = parse(&text).map_err(fail)?;
+    if !root.join(".det/sealed").exists() {
+        files::seal(root, &verify::globs(&config), None)?;
+    }
+    Ok(config)
 }
 
 fn load_record(root: &Path, config: &Config) -> io::Result<Record> {
