@@ -1,7 +1,7 @@
-# Task 20: three faults the acceptance scenario found
+# Task 20: four faults the acceptance scenario found
 
 Each module passed its own tests, and the program still failed on a real project. This
-task fixes the three causes. Each fix starts from a test that fails today.
+task fixes the four causes. Each fix starts from a test that fails today.
 
 ## 1. The state directory exists before any check runs
 
@@ -51,3 +51,26 @@ Tests: for `first_survivor` with `wait_for_clock` true, record each file's modif
 second every time the judge runs and after the call returns; no two consecutive
 versions of a file share a second. The same for a file that `recover` puts back, and
 for `det::files::restore` overwriting a file that was just written.
+
+## 4. det run undoes every shell write, in every phase
+
+After a session, `det::run::run` calls `det::files::restore` with **all** of the
+project's globs, whatever the phase. Today it leaves out the kinds the phase may edit,
+so a file the agent wrote with a shell command stays whenever the phase allowed that
+kind: code written with `cat >` in green is accepted without ever passing the guard.
+
+An agent's change stays only when it went through the hooks: `det guard` approved it
+and `det edited` sealed it. A test that needs an agent's edit to stay must have its
+agent call the built program for both, with the event on standard input:
+
+```sh
+event='{"cwd": "'$PWD'", "tool_input": {"file_path": "'$PWD'/tests/new.rs", "content": "fn new() {}\n"}}'
+echo "$event" | "$DET" guard && printf 'fn new() {}\n' > tests/new.rs && echo "$event" | "$DET" edited
+```
+
+where `DET` is `env!("CARGO_BIN_EXE_det")`, passed to the agent through its command.
+
+Tests: an agent that writes a test file with the shell in red, and one that writes code
+with the shell in green, each find the file gone after the session and the line
+`[det] restored after shell writes: PATH` in the output; an agent that writes the same
+test file through the two hooks keeps it, and the run goes on to the next phase.
