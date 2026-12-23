@@ -29,15 +29,25 @@ state, two states and one step.
 
 Test: exactly those three lines.
 
-## 3. Putting a file back waits for the clock
+## 3. A write that must be seen really lands in a later second
 
-`det::seeding::first_survivor` with `wait_for_clock` true, and `det::seeding::recover`
-always, wait before each write that restores a file, the same way as before a write
-that seeds a bug: until the clock's whole second is later than the file's modification
-time. Without it, a seeded bug that keeps the file's size, restored within the same
-second, leaves build caches holding the bug: Python keeps the stale bytecode, and the
-tests then fail on correct source.
+Two faults, one cause. Build tools decide whether a file changed by its modification
+time in whole seconds: Python keeps a module's bytecode when the source has the same
+second and the same size. A seeded bug that keeps the file's size, such as `204` to
+`205`, must therefore never share a second with the version before or after it.
 
-Tests: after `first_survivor` with `wait_for_clock` true returns, each file's
-modification time is in a later whole second than the moment its last seeded bug was
-written; the same for a file `recover` puts back.
+- `det::seeding::first_survivor` with `wait_for_clock` true, and `det::seeding::recover`
+  always, apply the waiting rule to **every** write: the ones that seed a bug and the
+  ones that put a file back.
+- Waiting for the clock to pass the second is not enough. The file system stamps a file
+  with a coarser clock than the one the program reads, so a write made just after the
+  second turns can still be stamped in the old second (seen here: a write at `…917.999`
+  after waiting for `…918`). After each such write, read the file's modification time;
+  while its whole second is not later than the second the file had before, wait five
+  milliseconds and write again.
+- `det::files::restore` has the same rule and gets the same check.
+
+Tests: for `first_survivor` with `wait_for_clock` true, record each file's modification
+second every time the judge runs and after the call returns; no two consecutive
+versions of a file share a second. The same for a file that `recover` puts back, and
+for `det::files::restore` overwriting a file that was just written.
