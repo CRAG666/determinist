@@ -78,6 +78,7 @@ anything missing?" is the only decision in the cycle that a model takes today.
 
 An expensive model writes the spec and the contracts, and cheap models carry them out.
 That is the architecture, not a defect. Three things are missing for that role to work.
+The owner approved all three on 2026-12-23; they are part of the next version, not options.
 
 | Missing | Evidence | Change |
 |---|---|---|
