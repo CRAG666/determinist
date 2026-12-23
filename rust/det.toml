@@ -21,3 +21,4 @@ red = ["medium", "high"]
 
 [limits]
 step_lines = 320
+memory_gb = 4

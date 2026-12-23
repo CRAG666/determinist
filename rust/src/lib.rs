@@ -6,6 +6,7 @@ pub mod graph;
 pub mod guard;
 pub mod mutate;
 pub mod relay;
+pub mod seeding;
 pub mod session;
 pub mod state;
 pub mod store;
