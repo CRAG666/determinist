@@ -23,3 +23,4 @@ red = ["medium", "high"]
 step_lines = 320
 memory_gb = 4
 session_seconds = 2400
+mutant_timeout_factor = 3
