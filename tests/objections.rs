@@ -5,12 +5,13 @@ use det::commands::command;
 use det::config::{Config, parse};
 use det::files::digest;
 use det::gates::{Verdict, judge};
-use det::objections::{add, clear, key, read, waived};
+use det::objections::{add, clear, key, loose, read, waived};
 use det::state::{Phase, State};
 use det::store::{Record, update};
 use tempfile::tempdir;
 
 const LABEL: &str = "src/a.py:1 `>=` → `>`";
+const SOURCE: &str = "if a >= b:\nif a == b:\nif a < b:\nx = a + b\n";
 
 fn config_with(limits: &str) -> Config {
     parse(&format!(
@@ -29,6 +30,14 @@ fn write(root: &Path, relative: &str, body: &str) {
     let path = root.join(relative);
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, body).unwrap();
+}
+
+fn seed_source(root: &Path) {
+    write(root, "src/a.py", SOURCE);
+}
+
+fn label_key(root: &Path) -> String {
+    key(root, LABEL).unwrap()
 }
 
 fn record(root: &Path, project_config: &Config, phase: Phase) -> Record {
@@ -69,21 +78,93 @@ fn log_text(root: &Path) -> String {
 }
 
 #[test]
-fn key_drops_the_line_number_of_a_label() {
-    assert_eq!(key(LABEL), "src/a.py `>=` → `>`");
+fn loose_drops_the_line_number_of_a_label() {
+    assert_eq!(loose(LABEL), "src/a.py `>=` → `>`");
 }
 
 #[test]
-fn key_is_the_same_after_a_line_moves() {
+fn loose_is_the_same_after_a_line_moves() {
     assert_eq!(
-        key("src/a.py:12 `>=` → `>`"),
-        key("src/a.py:340 `>=` → `>`")
+        loose("src/a.py:12 `>=` → `>`"),
+        loose("src/a.py:340 `>=` → `>`")
     );
 }
 
 #[test]
-fn key_keeps_a_label_without_a_line_number() {
-    assert_eq!(key("no number here"), "no number here");
+fn loose_keeps_a_label_without_a_line_number() {
+    assert_eq!(loose("no number here"), "no number here");
+}
+
+#[test]
+fn key_names_the_bug_by_the_text_of_its_line() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    seed_source(root);
+    assert_eq!(
+        key(root, LABEL).unwrap(),
+        "src/a.py `>=` → `>` in `if a >= b:`"
+    );
+}
+
+#[test]
+fn key_trims_the_text_of_the_line() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    write(root, "src/a.py", "    if a >= b:   \n");
+    assert_eq!(
+        key(root, LABEL).unwrap(),
+        "src/a.py `>=` → `>` in `if a >= b:`"
+    );
+}
+
+#[test]
+fn key_is_the_same_when_the_line_sits_at_another_number() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    write(root, "src/a.py", "if a >= b:\n");
+    let before = key(root, "src/a.py:1 `>=` → `>`").unwrap();
+    write(root, "src/a.py", "x = 1\ny = 2\nif a >= b:\n");
+    let after = key(root, "src/a.py:3 `>=` → `>`").unwrap();
+    assert_eq!(before, after);
+}
+
+#[test]
+fn key_differs_for_the_same_change_on_lines_with_different_text() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    write(root, "src/a.py", "if a >= b:\nif c >= d:\n");
+    let first = key(root, "src/a.py:1 `>=` → `>`").unwrap();
+    let second = key(root, "src/a.py:2 `>=` → `>`").unwrap();
+    assert_ne!(first, second);
+}
+
+#[test]
+fn key_is_none_for_a_missing_file() {
+    let directory = tempdir().unwrap();
+    assert_eq!(key(directory.path(), LABEL), None);
+}
+
+#[test]
+fn key_is_none_for_a_line_past_the_end() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    seed_source(root);
+    assert_eq!(key(root, "src/a.py:5 `>=` → `>`"), None);
+    assert_eq!(key(root, "src/a.py:0 `>=` → `>`"), None);
+}
+
+#[test]
+fn key_is_none_for_a_line_without_the_original_text() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    seed_source(root);
+    assert_eq!(key(root, "src/a.py:2 `>=` → `>`"), None);
+}
+
+#[test]
+fn key_is_none_for_a_text_that_is_not_a_label() {
+    let directory = tempdir().unwrap();
+    assert_eq!(key(directory.path(), "no number here"), None);
 }
 
 #[test]
@@ -96,19 +177,21 @@ fn read_without_a_file_is_empty() {
 fn add_stores_the_reason_under_the_key() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, LABEL, "no test can tell").unwrap();
+    seed_source(root);
+    let bug_key = label_key(root);
+    add(root, &bug_key, "no test can tell").unwrap();
     let stored = read(root);
     assert_eq!(stored.len(), 1);
-    assert_eq!(stored.get(&key(LABEL)).unwrap(), "no test can tell");
+    assert_eq!(stored.get(&bug_key).unwrap(), "no test can tell");
     assert!(root.join(".det/objections.json").is_file());
 }
 
 #[test]
-fn add_twice_for_the_same_place_keeps_one_entry_with_the_last_reason() {
+fn add_twice_for_the_same_key_keeps_one_entry_with_the_last_reason() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, "src/a.py:1 `>=` → `>`", "first").unwrap();
-    add(root, "src/a.py:9 `>=` → `>`", "second").unwrap();
+    add(root, "same key", "first").unwrap();
+    add(root, "same key", "second").unwrap();
     let stored = read(root);
     assert_eq!(stored.len(), 1);
     assert_eq!(stored.values().next().unwrap(), "second");
@@ -118,7 +201,7 @@ fn add_twice_for_the_same_place_keeps_one_entry_with_the_last_reason() {
 fn clear_removes_every_objection() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, LABEL, "why").unwrap();
+    add(root, "some key", "why").unwrap();
     clear(root).unwrap();
     assert!(read(root).is_empty());
     assert!(!root.join(".det/objections.json").exists());
@@ -134,14 +217,45 @@ fn clear_without_a_file_succeeds() {
 fn waived_splits_survivors_by_objection_and_ignores_the_line_number() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, "src/a.py:1 `>=` → `>`", "why").unwrap();
+    write(
+        root,
+        "src/a.py",
+        "if a >= b:\nif a == b:\nx = 1\nif a >= b:\n",
+    );
+    let bug_key = key(root, "src/a.py:1 `>=` → `>`").unwrap();
+    add(root, &bug_key, "why").unwrap();
     let survivors = vec![
-        "src/a.py:7 `>=` → `>`".to_string(),
-        "src/a.py:8 `==` → `!=`".to_string(),
+        "src/a.py:4 `>=` → `>`".to_string(),
+        "src/a.py:2 `==` → `!=`".to_string(),
     ];
     let (waived_ones, standing) = waived(root, &survivors);
-    assert_eq!(waived_ones, vec!["src/a.py:7 `>=` → `>`".to_string()]);
-    assert_eq!(standing, vec!["src/a.py:8 `==` → `!=`".to_string()]);
+    assert_eq!(waived_ones, vec!["src/a.py:4 `>=` → `>`".to_string()]);
+    assert_eq!(standing, vec!["src/a.py:2 `==` → `!=`".to_string()]);
+}
+
+#[test]
+fn an_objection_to_one_line_does_not_waive_the_same_change_on_another() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    write(root, "src/a.py", "if a >= b:\nif c >= d:\n");
+    let first = "src/a.py:1 `>=` → `>`".to_string();
+    let second = "src/a.py:2 `>=` → `>`".to_string();
+    add(root, &key(root, &first).unwrap(), "why").unwrap();
+    let (waived_ones, standing) = waived(root, &[first.clone(), second.clone()]);
+    assert_eq!(waived_ones, vec![first]);
+    assert_eq!(standing, vec![second]);
+}
+
+#[test]
+fn waived_leaves_a_survivor_standing_when_its_key_is_none() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    seed_source(root);
+    add(root, &label_key(root), "why").unwrap();
+    let survivors = vec!["src/a.py:2 `>=` → `>`".to_string()];
+    let (waived_ones, standing) = waived(root, &survivors);
+    assert!(waived_ones.is_empty());
+    assert_eq!(standing, survivors);
 }
 
 #[test]
@@ -164,6 +278,7 @@ fn object_without_a_reason_is_refused_with_the_usage() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &[LABEL]);
     for argument in ["src/a.py:1", "src/a.py:1   "] {
         let output = object(root, argument);
@@ -178,6 +293,7 @@ fn object_without_a_known_survivor_at_the_place_is_refused() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &[LABEL]);
     let output = object(root, "src/a.py:2 no test can tell");
     assert_eq!(output.code, 1);
@@ -203,6 +319,7 @@ fn object_records_the_survivor_logs_it_and_prints_it() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &[LABEL]);
     let output = object(root, "src/a.py:1 no test can tell");
     assert_eq!(output.code, 0);
@@ -213,7 +330,10 @@ fn object_records_the_survivor_logs_it_and_prints_it() {
             "[det] objection recorded: {LABEL} no longer blocks the phase, and a person settles it\n"
         )
     );
-    assert_eq!(read(root).get(&key(LABEL)).unwrap(), "no test can tell");
+    assert_eq!(
+        read(root).get(&label_key(root)).unwrap(),
+        "no test can tell"
+    );
     let entry = log_text(root)
         .lines()
         .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
@@ -229,6 +349,7 @@ fn object_covers_every_survivor_at_the_same_place() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &["src/a.py:1 `>=` → `>`", "src/a.py:1 `>=` → `<`"]);
     let output = object(root, "src/a.py:1 no test can tell");
     assert_eq!(output.code, 0);
@@ -240,9 +361,54 @@ fn object_does_not_match_a_longer_line_number() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &["src/a.py:12 `>=` → `>`"]);
     let output = object(root, "src/a.py:1 no test can tell");
     assert_eq!(output.code, 1);
+}
+
+#[test]
+fn object_is_refused_when_the_code_moved_since_seeding() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    put_phase(root, Phase::Refactor);
+    write(root, "src/a.py", "x = 1\nif a >= b:\n");
+    know_survivors(root, &[LABEL]);
+    let output = object(root, "src/a.py:1 no test can tell");
+    assert_eq!(output.code, 1);
+    assert_eq!(
+        output.stderr,
+        "[det] the code at src/a.py:1 moved since bugs were last seeded: run `det test` and object to the bug at its new line\n"
+    );
+    assert!(read(root).is_empty());
+}
+
+#[test]
+fn object_is_refused_when_the_file_is_gone() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    put_phase(root, Phase::Refactor);
+    know_survivors(root, &[LABEL]);
+    let output = object(root, "src/a.py:1 no test can tell");
+    assert_eq!(output.code, 1);
+    assert!(output.stderr.contains("moved since bugs were last seeded"));
+    assert!(read(root).is_empty());
+}
+
+#[test]
+fn object_counts_distinct_keys_for_the_limit() {
+    let directory = tempdir().unwrap();
+    let root = directory.path();
+    put_phase(root, Phase::Refactor);
+    seed_source(root);
+    know_survivors(root, &["src/a.py:1 `>=` → `>`", "src/a.py:1 `>=` → `<`"]);
+    let limited = config_with("objections = 2\n");
+    let output = command(root, &limited, "object", Some("src/a.py:1 why"), false);
+    assert_eq!(output.code, 0);
+    assert_eq!(read(root).len(), 2);
+    let again = command(root, &limited, "object", Some("src/a.py:1 why"), false);
+    assert_eq!(again.code, 0);
+    assert_eq!(read(root).len(), 2);
 }
 
 #[test]
@@ -250,6 +416,7 @@ fn object_that_would_pass_the_limit_is_refused() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(
         root,
         &[
@@ -277,6 +444,7 @@ fn object_respects_a_configured_limit() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
+    seed_source(root);
     know_survivors(root, &["src/a.py:1 `>=` → `>`", "src/a.py:2 `==` → `!=`"]);
     let limited = config_with("objections = 1\n");
     let first = command(root, &limited, "object", Some("src/a.py:1 why"), false);
@@ -290,7 +458,7 @@ fn object_respects_a_configured_limit() {
 fn settle_is_refused_when_orchestrated() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, LABEL, "why").unwrap();
+    add(root, "some key", "why").unwrap();
     let output = command(root, &config(), "settle", None, true);
     assert_eq!(output.code, 1);
     assert_eq!(output.stderr, "[det] only a person settles an objection\n");
@@ -301,8 +469,8 @@ fn settle_is_refused_when_orchestrated() {
 fn settle_clears_the_objections_and_reports_the_count() {
     let directory = tempdir().unwrap();
     let root = directory.path();
-    add(root, "src/a.py:1 `>=` → `>`", "why").unwrap();
-    add(root, "src/a.py:2 `==` → `!=`", "why").unwrap();
+    add(root, "first key", "why").unwrap();
+    add(root, "second key", "why").unwrap();
     let output = command(root, &config(), "settle", None, false);
     assert_eq!(output.code, 0);
     assert_eq!(output.stdout, "[det] 2 objections settled\n");
@@ -314,8 +482,8 @@ fn status_ends_with_the_objections_to_settle() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     put_phase(root, Phase::Refactor);
-    add(root, "src/a.py:1 `>=` → `>`", "why").unwrap();
-    add(root, "src/a.py:2 `==` → `!=`", "why").unwrap();
+    add(root, "first key", "why").unwrap();
+    add(root, "second key", "why").unwrap();
     let output = command(root, &config(), "status", None, false);
     assert_eq!(output.code, 0);
     assert!(
@@ -366,7 +534,7 @@ fn the_refactor_gate_fails_on_a_surviving_bug_without_an_objection() {
 fn the_refactor_gate_advances_once_the_surviving_bug_is_objected_to() {
     let (directory, project_config) = refactor_project();
     let root = directory.path();
-    add(root, LABEL, "no test can tell").unwrap();
+    add(root, &label_key(root), "no test can tell").unwrap();
     let gate = judge(
         root,
         &project_config,
@@ -389,7 +557,7 @@ fn the_refactor_gate_advances_once_the_surviving_bug_is_objected_to() {
 fn the_refactor_gate_logs_the_waived_bug() {
     let (directory, project_config) = refactor_project();
     let root = directory.path();
-    add(root, LABEL, "no test can tell").unwrap();
+    add(root, &label_key(root), "no test can tell").unwrap();
     judge(
         root,
         &project_config,
