@@ -40,17 +40,77 @@ tickets quickly: a `det` run spends minutes of machine time to save a wrong line
 The cycle itself is specified in TLA+ ([`spec/Det.tla`](spec/Det.tla), 32 states), and
 this crate's own gate checks its state machine against that model.
 
-## Evidence
+## Evidence: det wrote det
 
 `det` was first a Python script. This Rust version was written by Claude Haiku under
-that script, one module at a time, from a spec and one task file per module.
+that script, one module per task, from the TLA+ spec and one contract per module. Once
+the Rust `det` passed acceptance it took over and drove the next tasks on its own
+source.
 
 | | |
 |---|---|
-| Port to Rust | 19 tasks, 102 Haiku sessions, 1 085 705 output tokens, **$1.67** |
+| The port, under the Python `det` | 19 tasks, 102 Haiku sessions, 1 085 705 output tokens, **$1.67** |
+| The next ten tasks, under the Rust `det` on its own source | 50 Haiku sessions, **$0.69** |
+| The crate today | 30 modules, 6 304 lines of code; 72 test files, 18 021 lines, TESTS_ROW tests, all passing |
 | End-to-end acceptance | 116 of 116 checks on two example projects (Python and Elixir) and a scripted agent |
-| Tests of the crate | TESTS_ROW |
 | Seeding every bug in this crate | SEEDING_ROW |
+
+The port, task by task:
+
+| Task | Sessions | Output tokens | Cost |
+|---|---|---|---|
+| 01 state machine | 3 | 10 953 | $0.024 |
+| 02 TLC state parser | 7 | 47 487 | $0.071 |
+| 03 state graph and conformance | 3 | 45 106 | $0.052 |
+| 04 seeding bugs in text | 6 | 88 070 | $0.099 |
+| 05 reading det.toml | 14 | 84 604 | $0.142 |
+| 06 files and sealing | 5 | 65 043 | $0.083 |
+| 07 running commands | 5 | 52 947 | $0.074 |
+| 08 session prompt, sandbox, usage | 10 | 52 245 | $0.092 |
+| 09 state on disk | 4 | 16 227 | $0.033 |
+| 10 running a project's checks | 3 | 29 121 | $0.045 |
+| 11 the seeding loop | 5 | 71 494 | $0.093 |
+| 12 the edit guard | 3 | 15 715 | $0.027 |
+| 13 the relay | 3 | 14 324 | $0.022 |
+| 14 verifying a cycle | 4 | 69 985 | $0.084 |
+| 15 the gates | 5 | 76 750 | $0.096 |
+| 16 the commands | 4 | 43 132 | $0.076 |
+| 17 the hooks | 6 | 91 607 | $0.163 |
+| 18 det run | 6 | 130 162 | $0.196 |
+| 19 the det program | 6 | 111 733 | $0.196 |
+| **Total** | **102** | **1 085 705** | **$1.67** |
+
+The ten tasks the Rust `det` drove on itself:
+
+| Task | Sessions | Cost |
+|---|---|---|
+| 21 focused checks and remembered verdicts | 3 | $0.062 |
+| 23 executable examples in a task file | 4 | $0.042 |
+| 24 numbered behaviours | 3 | $0.023 |
+| 25 a checkout per task; the orchestrator's cost | 4 | $0.062 |
+| 26 a memory limit on everything det runs | 6 | $0.076 |
+| 27 seeding bugs on the syntax tree | 10 | $0.130 |
+| 29 the task file drives the cycle | 7 | $0.123 |
+| 30 the operator's commands | 6 | $0.073 |
+| 31 approvals per tool call, a limit in refactor | 3 | $0.044 |
+| 32 one place for a write that build tools must notice | 4 | $0.050 |
+| **Total** | **50** | **$0.69** |
+
+What these numbers leave out:
+
+- **The orchestrator.** A more expensive model wrote the spec and the 32 contracts,
+  watched the runs and merged the branches. Its tokens were not measured and are
+  surely several times the workers'.
+- **The last round.** Wiring the syntax-tree rules into the gates, seeding in copies
+  for the spec, compile once, objections, write sets and renaming 627 identifiers were
+  written directly by the orchestrating model and by agents it briefed, not under
+  `det run`. The owner had seen enough of the cycle and asked for it.
+- **Two tasks that did not finish on their own.** Task 22 stopped after six sessions on
+  a seeded bug in a wait that nothing required; a person removed the wait. Task 28's
+  code was merged before its own refactor gate passed.
+
+A real run on the Python example, with the current version, is in
+[Two ways to work](#two-ways-to-work): 2 sessions, 105 seconds, $0.0157.
 
 What the gates caught along the way, each with its evidence in
 [`LESSONS.md`](LESSONS.md):
