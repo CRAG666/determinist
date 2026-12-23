@@ -26,18 +26,18 @@ pub fn first_survivor(
     wait_for_clock: bool,
     detected: &mut dyn FnMut() -> bool,
 ) -> Result<Seeded, String> {
-    if let Some(lock) = read_lock(root).map_err(|e| e.to_string())? {
+    if let Some(lock) = read_lock(root).map_err(|error| error.to_string())? {
         if alive(pid_of(&lock)) {
             return Err(BUSY.to_string());
         }
-        recover(root).map_err(|e| e.to_string())?;
+        recover(root).map_err(|error| error.to_string())?;
     }
     let originals = paths
         .iter()
         .map(fs::read_to_string)
         .collect::<io::Result<Vec<String>>>()
-        .map_err(|e| e.to_string())?;
-    write_lock(root, paths, &originals).map_err(|e| e.to_string())?;
+        .map_err(|error| error.to_string())?;
+    write_lock(root, paths, &originals).map_err(|error| error.to_string())?;
     let outcome = catch_unwind(AssertUnwindSafe(|| {
         run(
             root,
@@ -51,10 +51,10 @@ pub fn first_survivor(
     }));
     let restored = restore(root, paths, &originals, wait_for_clock);
     let seeded = match outcome {
-        Ok(result) => result.map_err(|e| e.to_string())?,
+        Ok(result) => result.map_err(|error| error.to_string())?,
         Err(panic) => resume_unwind(panic),
     };
-    restored.map_err(|e| e.to_string())?;
+    restored.map_err(|error| error.to_string())?;
     Ok(seeded)
 }
 
@@ -68,15 +68,19 @@ fn run(
     detected: &mut dyn FnMut() -> bool,
 ) -> io::Result<Seeded> {
     let mut count = 0;
-    for (i, path) in paths.iter().enumerate() {
+    for (index, path) in paths.iter().enumerate() {
         let suffix = path
             .extension()
-            .map(|e| format!(".{}", e.to_string_lossy()))
+            .map(|extension| format!(".{}", extension.to_string_lossy()))
             .unwrap_or_default();
         let lines = wanted(path);
-        for mutant in mutants(&suffix, &originals[i], rules, lines.as_ref()) {
-            for (j, other) in paths.iter().enumerate() {
-                let text = if j == i { &mutant.text } else { &originals[j] };
+        for mutant in mutants(&suffix, &originals[index], rules, lines.as_ref()) {
+            for (other_index, other) in paths.iter().enumerate() {
+                let text = if other_index == index {
+                    &mutant.text
+                } else {
+                    &originals[other_index]
+                };
                 put(other, text, wait_for_clock)?;
             }
             count += 1;
@@ -137,8 +141,8 @@ fn read_lock(root: &Path) -> io::Result<Option<Value>> {
         Ok(text) => serde_json::from_str(&text)
             .map(Some)
             .map_err(io::Error::other),
-        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -183,7 +187,7 @@ fn restore(
         put(path, text, wait_for_clock)?;
     }
     match fs::remove_file(lock_path(root)) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }

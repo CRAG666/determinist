@@ -73,9 +73,9 @@ pub fn mutants(
     let pieces: Vec<&str> = text.split_inclusive('\n').collect();
     let skip = skipped(&pieces);
     let mut found = Vec::new();
-    for (idx, &piece) in pieces.iter().enumerate() {
-        let line = idx + 1;
-        if skip[idx] || wanted.is_some_and(|w| !w.contains(&line)) {
+    for (index, &piece) in pieces.iter().enumerate() {
+        let line = index + 1;
+        if skip[index] || wanted.is_some_and(|wanted_lines| !wanted_lines.contains(&line)) {
             continue;
         }
         let body = piece.strip_suffix('\n').unwrap_or(piece);
@@ -84,7 +84,7 @@ pub fn mutants(
                 line,
                 original: body[start..end].trim().to_string(),
                 changed: with.trim().to_string(),
-                text: splice(&pieces, idx, start, end, &with),
+                text: splice(&pieces, index, start, end, &with),
             });
         }
     }
@@ -94,8 +94,8 @@ pub fn mutants(
 pub fn new_lines(original: Option<&str>, text: &str) -> BTreeSet<usize> {
     TextDiff::from_lines(original.unwrap_or(""), text)
         .iter_all_changes()
-        .filter(|c| c.tag() == ChangeTag::Insert)
-        .filter_map(|c| c.new_index().map(|i| i + 1))
+        .filter(|change| change.tag() == ChangeTag::Insert)
+        .filter_map(|change| change.new_index().map(|index| index + 1))
         .collect()
 }
 
@@ -113,23 +113,23 @@ fn markers(suffix: &str) -> &'static [&'static str] {
 
 fn skipped(pieces: &[&str]) -> Vec<bool> {
     let mut open: Option<&'static str> = None;
-    let mut out = Vec::with_capacity(pieces.len());
+    let mut flags = Vec::with_capacity(pieces.len());
     for &piece in pieces {
         let mut skip = false;
         match open {
-            Some(q) => {
+            Some(quote) => {
                 skip = true;
-                if piece.matches(q).count() % 2 == 1 {
+                if piece.matches(quote).count() % 2 == 1 {
                     open = None;
                 }
             }
             None => {
-                for q in ["\"\"\"", "'''"] {
-                    let n = piece.matches(q).count();
-                    if n > 0 {
+                for quote in ["\"\"\"", "'''"] {
+                    let count = piece.matches(quote).count();
+                    if count > 0 {
                         skip = true;
-                        if n % 2 == 1 {
-                            open = Some(q);
+                        if count % 2 == 1 {
+                            open = Some(quote);
                         }
                         break;
                     }
@@ -137,9 +137,13 @@ fn skipped(pieces: &[&str]) -> Vec<bool> {
             }
         }
         let first = piece.trim_start();
-        out.push(skip || COMMENT_STARTS.iter().any(|m| first.starts_with(m)));
+        flags.push(
+            skip || COMMENT_STARTS
+                .iter()
+                .any(|comment_start| first.starts_with(comment_start)),
+        );
     }
-    out
+    flags
 }
 
 struct Classes {
@@ -148,115 +152,131 @@ struct Classes {
 }
 
 fn classify(body: &str, markers: &[&str]) -> Classes {
-    let b = body.as_bytes();
-    let mut code = vec![false; b.len()];
+    let bytes = body.as_bytes();
+    let mut code = vec![false; bytes.len()];
     let mut strings = Vec::new();
-    let mut i = 0;
-    while i < b.len() {
-        if (i == 0 || b[i - 1].is_ascii_whitespace())
-            && markers.iter().any(|m| b[i..].starts_with(m.as_bytes()))
+    let mut position = 0;
+    while position < bytes.len() {
+        if (position == 0 || bytes[position - 1].is_ascii_whitespace())
+            && markers
+                .iter()
+                .any(|marker| bytes[position..].starts_with(marker.as_bytes()))
         {
             break;
         }
-        if b[i] == b'"' || b[i] == b'\'' {
-            let close = (i + 1..b.len()).find(|&j| b[j] == b[i] && b[j - 1] != b'\\');
-            strings.push((i, close));
-            i = close.map_or(b.len(), |j| j + 1);
+        if bytes[position] == b'"' || bytes[position] == b'\'' {
+            let close = (position + 1..bytes.len()).find(|&close_position| {
+                bytes[close_position] == bytes[position] && bytes[close_position - 1] != b'\\'
+            });
+            strings.push((position, close));
+            position = close.map_or(bytes.len(), |close_position| close_position + 1);
             continue;
         }
-        code[i] = true;
-        i += 1;
+        code[position] = true;
+        position += 1;
     }
     Classes { code, strings }
 }
 
 fn edits(body: &str, rules: Rules, markers: &[&str], atom: &Regex) -> Vec<(usize, usize, String)> {
     let classes = classify(body, markers);
-    let b = body.as_bytes();
+    let bytes = body.as_bytes();
     let (ops, junctions): (Pairs, Pairs) = match rules {
         Rules::Code => (CODE_OPS, &[]),
         Rules::Spec => (SPEC_OPS, JUNCTIONS),
     };
-    let mut out = Vec::new();
+    let mut replacements = Vec::new();
     for &(from, to) in ops {
-        for (s, m) in body.match_indices(from) {
-            if classes.code[s] {
-                out.push((s, s + m.len(), to.to_string()));
+        for (start, found) in body.match_indices(from) {
+            if classes.code[start] {
+                replacements.push((start, start + found.len(), to.to_string()));
             }
         }
     }
     for &(from, to) in junctions {
-        for (s, m) in body.match_indices(from) {
-            if classes.code[s] && s > 0 && !b[s - 1].is_ascii_whitespace() {
-                out.push((s, s + m.len(), to.to_string()));
+        for (start, found) in body.match_indices(from) {
+            if classes.code[start] && start > 0 && !bytes[start - 1].is_ascii_whitespace() {
+                replacements.push((start, start + found.len(), to.to_string()));
             }
         }
     }
-    let mut i = 0;
-    while i < b.len() {
-        if !b[i].is_ascii_digit() {
-            i += 1;
+    let mut position = 0;
+    while position < bytes.len() {
+        if !bytes[position].is_ascii_digit() {
+            position += 1;
             continue;
         }
-        let s = i;
-        while i < b.len() && b[i].is_ascii_digit() {
-            i += 1;
+        let start = position;
+        while position < bytes.len() && bytes[position].is_ascii_digit() {
+            position += 1;
         }
-        let before = s > 0 && (b[s - 1].is_ascii_alphanumeric() || b"_./&".contains(&b[s - 1]));
-        let after = i < b.len() && (b[i].is_ascii_alphanumeric() || b"_.".contains(&b[i]));
-        if classes.code[s] && !before && !after {
-            out.push((s, i, increment(&body[s..i])));
+        let before = start > 0
+            && (bytes[start - 1].is_ascii_alphanumeric() || b"_./&".contains(&bytes[start - 1]));
+        let after = position < bytes.len()
+            && (bytes[position].is_ascii_alphanumeric() || b"_.".contains(&bytes[position]));
+        if classes.code[start] && !before && !after {
+            replacements.push((start, position, increment(&body[start..position])));
         }
     }
     if rules == Rules::Code {
-        for m in atom.find_iter(body) {
-            let s = m.start();
-            let before = s > 0 && (b[s - 1].is_ascii_alphanumeric() || b"_:&".contains(&b[s - 1]));
-            if classes.code[s] && !before {
-                out.push((s, m.end(), format!("{}_", m.as_str())));
+        for found in atom.find_iter(body) {
+            let start = found.start();
+            let before = start > 0
+                && (bytes[start - 1].is_ascii_alphanumeric() || b"_:&".contains(&bytes[start - 1]));
+            if classes.code[start] && !before {
+                replacements.push((start, found.end(), format!("{}_", found.as_str())));
             }
         }
-        for &(q, close) in &classes.strings {
-            let Some(c) = close else { continue };
-            let inner = &body[q + 1..c];
-            if !inner
-                .chars()
-                .any(|ch| ch.is_whitespace() || matches!(ch, '"' | '\'' | '\\'))
-            {
-                out.push((q, c + 1, format!("{}_{}", &body[q..c], &body[c..c + 1])));
+        for &(quote, close) in &classes.strings {
+            let Some(close_position) = close else {
+                continue;
+            };
+            let inner = &body[quote + 1..close_position];
+            if !inner.chars().any(|character| {
+                character.is_whitespace() || matches!(character, '"' | '\'' | '\\')
+            }) {
+                replacements.push((
+                    quote,
+                    close_position + 1,
+                    format!(
+                        "{}_{}",
+                        &body[quote..close_position],
+                        &body[close_position..close_position + 1]
+                    ),
+                ));
             }
         }
     }
-    out
+    replacements
 }
 
 fn increment(digits: &str) -> String {
-    let mut d: Vec<u8> = digits.bytes().collect();
-    let mut i = d.len();
+    let mut digit_bytes: Vec<u8> = digits.bytes().collect();
+    let mut position = digit_bytes.len();
     loop {
-        if i == 0 {
-            d.insert(0, b'1');
+        if position == 0 {
+            digit_bytes.insert(0, b'1');
             break;
         }
-        i -= 1;
-        if d[i] == b'9' {
-            d[i] = b'0';
+        position -= 1;
+        if digit_bytes[position] == b'9' {
+            digit_bytes[position] = b'0';
         } else {
-            d[i] += 1;
+            digit_bytes[position] += 1;
             break;
         }
     }
-    d.into_iter().map(char::from).collect()
+    digit_bytes.into_iter().map(char::from).collect()
 }
 
-fn splice(pieces: &[&str], idx: usize, start: usize, end: usize, with: &str) -> String {
-    let piece = pieces[idx];
+fn splice(pieces: &[&str], index: usize, start: usize, end: usize, with: &str) -> String {
+    let piece = pieces[index];
     let body = piece.strip_suffix('\n').unwrap_or(piece);
     let eol = &piece[body.len()..];
-    let mut text: String = pieces[..idx].concat();
+    let mut text: String = pieces[..index].concat();
     text += &body[..start];
     text += with;
     text += &body[end..];
     text += eol;
-    text + &pieces[idx + 1..].concat()
+    text + &pieces[index + 1..].concat()
 }

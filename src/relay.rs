@@ -25,8 +25,8 @@ pub fn serve(
 ) -> std::io::Result<()> {
     match std::fs::remove_file(socket) {
         Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+        Err(error) => return Err(error),
     }
     let listener = UnixListener::bind(socket)?;
     let handler = Arc::new(handler);
@@ -62,5 +62,6 @@ pub fn ask(socket: &Path, request: &Request) -> std::io::Result<Reply> {
     conn.write_all(line.as_bytes())?;
     let mut body = String::new();
     conn.read_to_string(&mut body)?;
-    serde_json::from_str(&body).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))
+    serde_json::from_str(&body)
+        .map_err(|error| std::io::Error::new(std::io::ErrorKind::InvalidData, error))
 }
