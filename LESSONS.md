@@ -33,6 +33,9 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | Seeded bugs make tests pin incidental constants. | `src/tla.rs:93`: the survivor was the length of an excerpt in an error message, `take(12)`. The fix was a test that pins 12 characters. | Open: a way to keep such values out of seeding without a flag the agent can abuse, such as constants declared in a file the agent cannot edit. |
 | Refactor has no size limit. | `src/tla.rs` went from 188 lines in green to 221 after two refactor sessions. | Apply the step limit to refactor too, or report the growth. |
 | The output of `det run` reads like a crash when it is working. | Twice the person watching the pane reported an error (tasks 02 and 03). Both times the run was alive: the pane showed the compiler errors of a gate that is meant to fail in red and at the start of green. | Print one line that says what the failure means ("red: the checks fail, as they should – starting green") and keep the raw check output in the log, not on screen. |
+| A test can contradict a module that is already accepted. | Task 03: a test expected `a\\b` to read as `a\b`, which `src/tla.rs` from task 02 does not do. Green disputed it instead of changing the older module. | Works as designed. The prompt could say it outright: code accepted in an earlier cycle is part of the contract. |
+| Text seeding finds few places to change in Rust. | Bugs seeded per module: 33 in 126 lines (state), 69 in 221 (parser), 19 in 139 (graph). Iterator chains have few spaced operators, and a lifetime such as `'a` is read as the start of a string, which hides the rest of the line. | Seed on the syntax tree by default, and add Rust changes: `Some`/`None`, `Ok`/`Err`, `true`/`false`, dropping `!`, `min`/`max`. |
+| `det run` starts with a task file that does not exist. | The person launched task 04 before its file was written; the run began anyway and had to be killed. | Refuse to start when the task file is missing. |
 
 ## Cost so far
 
@@ -40,6 +43,7 @@ that shows about the tool, with the evidence, and what the Rust version should d
 |---|---|---|---|---|---|
 | 01 state machine | 3 | 10 953 | $0.024 | 0 | 0 |
 | 02 TLC state parser | 7 | 47 487 | $0.071 | 2 | 2 |
+| 03 state graph and conformance | 3 | 45 106 | $0.052 | 1 | 0 |
 
 ## Open questions
 
