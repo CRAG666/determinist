@@ -193,7 +193,7 @@ fn canonical_bigint_becomes_number() {
 
 #[test]
 fn canonical_same_state_same_text() {
-    let a = parse_state("/\\ s = {<<1, 2>>, <<3, 4>>}\n/\\ m = (k :> 1 @@ j :> 2)").unwrap();
-    let b = parse_state("/\\ m = (j :> 2 @@ k :> 1)\n/\\ s = {<<3, 4>>, <<1, 2>>}").unwrap();
-    assert_eq!(canonical(&a), canonical(&b));
+    let first = parse_state("/\\ s = {<<1, 2>>, <<3, 4>>}\n/\\ m = (k :> 1 @@ j :> 2)").unwrap();
+    let second = parse_state("/\\ m = (j :> 2 @@ k :> 1)\n/\\ s = {<<3, 4>>, <<1, 2>>}").unwrap();
+    assert_eq!(canonical(&first), canonical(&second));
 }

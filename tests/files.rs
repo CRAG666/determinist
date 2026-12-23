@@ -15,7 +15,7 @@ fn write(root: &Path, rel: &str, body: &str) {
 }
 
 fn pats(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().map(|item| item.to_string()).collect()
 }
 
 fn globs() -> Globs {
@@ -30,12 +30,18 @@ fn globs() -> Globs {
 fn names(root: &Path, paths: &[PathBuf]) -> Vec<String> {
     paths
         .iter()
-        .map(|p| p.strip_prefix(root).unwrap().to_str().unwrap().to_string())
+        .map(|path| {
+            path.strip_prefix(root)
+                .unwrap()
+                .to_str()
+                .unwrap()
+                .to_string()
+        })
         .collect()
 }
 
 fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn sha256(parts: &[(&str, &str)]) -> String {
@@ -128,7 +134,7 @@ fn files_are_absolute_sorted_and_unique() {
     write(root, "src/a.rs", "");
     write(root, "src/c/d.rs", "");
     let found = files(root, &pats(&["src/**/*.rs", "src/b.rs", "src/a.rs"]));
-    assert!(found.iter().all(|p| p.starts_with(root)));
+    assert!(found.iter().all(|path| path.starts_with(root)));
     assert_eq!(
         names(root, &found),
         vec!["src/a.rs", "src/b.rs", "src/c/d.rs"]
@@ -144,12 +150,12 @@ fn files_without_matches_is_empty() {
 #[test]
 fn kind_outside_root_is_none() {
     let dir = tempdir().unwrap();
-    let g = Globs {
+    let globs = Globs {
         src: pats(&["**/*"]),
         ..Globs::default()
     };
     assert_eq!(
-        kind_of(dir.path(), &g, Path::new("/elsewhere/src/lib.rs")),
+        kind_of(dir.path(), &globs, Path::new("/elsewhere/src/lib.rs")),
         None
     );
 }
@@ -158,18 +164,21 @@ fn kind_outside_root_is_none() {
 fn kind_rules_come_first() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let g = Globs {
+    let globs = Globs {
         src: pats(&["**/*"]),
         ..Globs::default()
     };
-    assert_eq!(kind_of(root, &g, &root.join("det.toml")), Some(Kind::Rules));
-    assert_eq!(kind_of(root, &g, &root.join(".det")), Some(Kind::Rules));
     assert_eq!(
-        kind_of(root, &g, &root.join(".det/sealed/src/lib.rs")),
+        kind_of(root, &globs, &root.join("det.toml")),
+        Some(Kind::Rules)
+    );
+    assert_eq!(kind_of(root, &globs, &root.join(".det")), Some(Kind::Rules));
+    assert_eq!(
+        kind_of(root, &globs, &root.join(".det/sealed/src/lib.rs")),
         Some(Kind::Rules)
     );
     assert_eq!(
-        kind_of(root, &g, &root.join("src/det.toml")),
+        kind_of(root, &globs, &root.join("src/det.toml")),
         Some(Kind::Src)
     );
 }
@@ -357,8 +366,8 @@ fn new_file_is_removed_and_rejected() {
 fn restore_moves_mtime_to_a_later_second() {
     let dir = project();
     let root = dir.path();
-    let secs = |p: &Path| {
-        fs::metadata(p)
+    let secs = |path: &Path| {
+        fs::metadata(path)
             .unwrap()
             .modified()
             .unwrap()

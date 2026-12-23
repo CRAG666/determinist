@@ -76,8 +76,8 @@ fn usage_of_empty_output_is_default() {
 
 #[test]
 fn usage_can_be_cloned() {
-    let u = usage(r#"{"total_cost_usd":0.5}"#);
-    assert_eq!(u.clone(), u);
+    let parsed = usage(r#"{"total_cost_usd":0.5}"#);
+    assert_eq!(parsed.clone(), parsed);
 }
 
 #[test]
@@ -233,7 +233,7 @@ fn brief<'a>(
 }
 
 fn globs(items: &[&str]) -> Vec<String> {
-    items.iter().map(|s| s.to_string()).collect()
+    items.iter().map(|item| item.to_string()).collect()
 }
 
 const HEAD: &str = "Work in this directory on the task described in tasks/08-session.md. A program runs the work in phases and verifies each one, so do only what this phase asks and then stop. `/x/det test` tells you whether the phase is complete. The checks may fail 3 times before your edits are blocked, so read a failure before you change anything. Do not explain or summarise your work.";

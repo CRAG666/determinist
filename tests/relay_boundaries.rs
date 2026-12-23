@@ -5,7 +5,7 @@ use det::relay::{Reply, Request, ask, serve};
 
 fn request(argv: &[&str], stdin: &str) -> Request {
     Request {
-        argv: argv.iter().map(|s| s.to_string()).collect(),
+        argv: argv.iter().map(|argument| argument.to_string()).collect(),
         cwd: "/work/project".to_string(),
         stdin: stdin.to_string(),
     }

@@ -12,7 +12,7 @@ fn write(root: &Path, rel: &str, body: &str) {
 }
 
 fn pats(list: &[&str]) -> Vec<String> {
-    list.iter().map(|s| s.to_string()).collect()
+    list.iter().map(|item| item.to_string()).collect()
 }
 
 fn tests() -> Vec<String> {

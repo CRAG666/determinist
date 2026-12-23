@@ -39,17 +39,17 @@ fn wait_gone(pid: i32) -> bool {
 
 #[test]
 fn outcome_derives_clone_and_eq() {
-    let a = Outcome {
+    let outcome = Outcome {
         passed: true,
         output: "x".into(),
         timed_out: false,
     };
-    assert_eq!(a.clone(), a);
+    assert_eq!(outcome.clone(), outcome);
     assert_ne!(
-        a,
+        outcome,
         Outcome {
             passed: false,
-            ..a.clone()
+            ..outcome.clone()
         }
     );
 }

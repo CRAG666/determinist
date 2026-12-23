@@ -42,7 +42,7 @@ fn a_focus_that_runs_out_of_time_on_the_seeded_code_does_not_detect_the_bug() {
     let seeding = seed(root, SLOW_UNLESS_FIXED, test);
     assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
     assert_eq!(seeding.timeouts, 0);
-    assert!(calls(root).iter().any(|c| c == "full"));
+    assert!(calls(root).iter().any(|call| call == "full"));
     assert!(!root.join(".det/verdicts.json").exists());
 }
 
@@ -56,7 +56,10 @@ fn a_focus_that_runs_out_of_time_on_the_unchanged_project_is_not_used_for_its_fi
     let test = "echo full >> calls.txt && true";
     let seeding = seed(root, focus, test);
     assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
-    assert_eq!(calls(root).iter().filter(|c| *c == "focus").count(), 1);
-    assert!(calls(root).iter().any(|c| c == "full"));
+    assert_eq!(
+        calls(root).iter().filter(|call| *call == "focus").count(),
+        1
+    );
+    assert!(calls(root).iter().any(|call| call == "full"));
     assert!(!root.join(".det/verdicts.json").exists());
 }

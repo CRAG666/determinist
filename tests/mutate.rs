@@ -5,7 +5,12 @@ use det::mutate::{Mutant, Rules, mutants, new_lines};
 fn show(found: Vec<Mutant>) -> Vec<String> {
     found
         .into_iter()
-        .map(|m| format!("{}: {} -> {}", m.line, m.original, m.changed))
+        .map(|mutation| {
+            format!(
+                "{}: {} -> {}",
+                mutation.line, mutation.original, mutation.changed
+            )
+        })
         .collect()
 }
 

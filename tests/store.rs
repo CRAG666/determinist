@@ -54,7 +54,12 @@ fn every_field_round_trips_through_update_and_read() {
         approved: vec!["a".to_string(), "b".to_string()],
     };
     let expected = written.clone();
-    let (returned, ()) = update(dir.path(), || record(Phase::Spec), |r| *r = written).unwrap();
+    let (returned, ()) = update(
+        dir.path(),
+        || record(Phase::Spec),
+        |stored| *stored = written,
+    )
+    .unwrap();
     assert_eq!(returned, expected);
     assert_eq!(read(dir.path()).unwrap(), Some(expected));
 }
@@ -62,16 +67,16 @@ fn every_field_round_trips_through_update_and_read() {
 #[test]
 fn update_returns_what_change_returned() {
     let dir = tempfile::tempdir().unwrap();
-    let (saved, n) = update(
+    let (saved, answer) = update(
         dir.path(),
         || record(Phase::Red),
-        |r| {
-            r.approved.push("x".to_string());
+        |stored| {
+            stored.approved.push("x".to_string());
             42
         },
     )
     .unwrap();
-    assert_eq!(n, 42);
+    assert_eq!(answer, 42);
     assert_eq!(saved.approved, vec!["x".to_string()]);
 }
 
@@ -107,7 +112,7 @@ fn initial_record_is_changed_before_it_is_written() {
     let (saved, ()) = update(
         dir.path(),
         || record(Phase::Spec),
-        |r| r.state.phase = Phase::Red,
+        |stored| stored.state.phase = Phase::Red,
     )
     .unwrap();
     assert_eq!(saved.state.phase, Phase::Red);
@@ -158,13 +163,13 @@ fn concurrent_updates_lose_no_approved_entry() {
     let root = dir.path().to_path_buf();
     let threads = 16;
     let handles: Vec<_> = (0..threads)
-        .map(|i| {
+        .map(|index| {
             let root = root.clone();
             std::thread::spawn(move || {
                 update(
                     &root,
                     || record(Phase::Red),
-                    |r| r.approved.push(format!("entry-{i}")),
+                    |stored| stored.approved.push(format!("entry-{index}")),
                 )
                 .unwrap();
             })
@@ -176,7 +181,7 @@ fn concurrent_updates_lose_no_approved_entry() {
     let saved = read(&root).unwrap().unwrap();
     let mut approved = saved.approved.clone();
     approved.sort();
-    let mut expected: Vec<String> = (0..threads).map(|i| format!("entry-{i}")).collect();
+    let mut expected: Vec<String> = (0..threads).map(|index| format!("entry-{index}")).collect();
     expected.sort();
     assert_eq!(approved, expected);
 }

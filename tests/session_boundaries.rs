@@ -4,7 +4,7 @@ use det::session::{Brief, Usage, offline, prompt, quote, sandboxed, usage};
 use det::state::Phase;
 
 fn globs(items: &[&str]) -> Vec<String> {
-    items.iter().map(|s| s.to_string()).collect()
+    items.iter().map(|item| item.to_string()).collect()
 }
 
 #[test]

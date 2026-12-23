@@ -18,7 +18,7 @@ fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
 
 fn text(focus: Option<&str>, test: &str) -> String {
     let focus = focus
-        .map(|f| format!("focus = {f:?}\n"))
+        .map(|command| format!("focus = {command:?}\n"))
         .unwrap_or_default();
     format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nspec = \"true\"\ntest = {test:?}\ntypes = false\n{focus}\n[limits]\nmutant_timeout_floor = 1\n"
@@ -36,7 +36,7 @@ fn key(root: &Path, config: &Config, seeded: &str) -> Option<String> {
 fn hex(bytes: &[u8]) -> String {
     Sha256::digest(bytes)
         .iter()
-        .map(|b| format!("{b:02x}"))
+        .map(|byte| format!("{byte:02x}"))
         .collect()
 }
 
@@ -62,11 +62,11 @@ fn calls(root: &Path) -> Vec<String> {
 }
 
 fn focus_calls(root: &Path) -> usize {
-    calls(root).iter().filter(|c| *c == "focus").count()
+    calls(root).iter().filter(|call| *call == "focus").count()
 }
 
 fn full_calls(root: &Path) -> usize {
-    calls(root).iter().filter(|c| *c == "full").count()
+    calls(root).iter().filter(|call| *call == "full").count()
 }
 
 fn verdicts(root: &Path) -> Vec<String> {
@@ -112,7 +112,7 @@ fn verdict_key_is_64_lowercase_hex_digits() {
     assert_eq!(key.len(), 64);
     assert!(
         key.chars()
-            .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+            .all(|character| character.is_ascii_digit() || ('a'..='f').contains(&character))
     );
 }
 
@@ -147,9 +147,9 @@ fn verdict_key_changes_with_the_focused_command() {
 fn verdict_key_changes_with_the_source_stem_in_the_command() {
     let dir = tempdir().unwrap();
     let config = config(Some("run {stem}"), "true");
-    let a = verdict_key(dir.path(), &config, Path::new("src/a.py"), A);
-    let b = verdict_key(dir.path(), &config, Path::new("src/b.py"), A);
-    assert_ne!(a, b);
+    let key_a = verdict_key(dir.path(), &config, Path::new("src/a.py"), A);
+    let key_b = verdict_key(dir.path(), &config, Path::new("src/b.py"), A);
+    assert_ne!(key_a, key_b);
 }
 
 #[test]
