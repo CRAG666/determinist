@@ -13,4 +13,4 @@ static = "ruff format --check -q . && ruff check -q . && ty check -q ."
 [versions]
 "ruff --version" = "ruff 0.17.8"
 "ty --version" = "ty 1.5.0 (0942e1bcb 2026-12-17)"
-"basedpyright --version" = "basedpyright 1.40.2"
+"basedpyright --version | head -1" = "basedpyright 1.40.2"
