@@ -33,5 +33,5 @@ new tests go in a new file. No crate may be added.
 
 Integration tests go in `tests/`, in a new file, each in its own `tempfile::tempdir()`.
 Name each test after the behaviour it covers, starting with its identifier in
-lowercase. For B04 and B05, read the source files and look for what must not be there:
+lowercase. For B3204 and B3205, read the source files and look for what must not be there:
 `.modified()`, `sleep(` and `from_millis`.
