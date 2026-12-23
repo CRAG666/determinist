@@ -2,6 +2,7 @@ pub mod behaviours;
 pub mod checks;
 pub mod commands;
 pub mod config;
+pub mod examples;
 pub mod exec;
 pub mod files;
 pub mod gates;

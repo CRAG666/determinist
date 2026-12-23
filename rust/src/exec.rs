@@ -14,9 +14,20 @@ pub struct Outcome {
 }
 
 pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &str)]) -> Outcome {
+    run_coded(command, cwd, timeout, env).0
+}
+
+/// Like `run`, and also gives the exit code. The code is `None` when the command
+/// was killed by a signal or did not finish.
+pub fn run_coded(
+    command: &str,
+    cwd: &Path,
+    timeout: Option<Duration>,
+    env: &[(&str, &str)],
+) -> (Outcome, Option<i32>) {
     let (reader, writer) = match std::io::pipe() {
         Ok(pipe) => pipe,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
@@ -31,12 +42,12 @@ pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &
         .process_group(0);
     let errors = match writer.try_clone() {
         Ok(copy) => copy,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     cmd.stdout(writer).stderr(errors);
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     drop(cmd);
 
@@ -57,18 +68,19 @@ pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &
     };
     let timed_out = matches!(early, Err(RecvTimeoutError::Timeout));
     unsafe { libc::killpg(group, libc::SIGKILL) };
-    let status = early
+    let code = early
         .ok()
         .or_else(|| exited.recv().ok())
         .and_then(Result::ok)
-        .unwrap_or_default();
+        .and_then(|status| status.code());
     let bytes = reading.join().unwrap_or_default();
 
-    Outcome {
-        passed: !timed_out && status.code() == Some(0),
+    let outcome = Outcome {
+        passed: !timed_out && code == Some(0),
         output: String::from_utf8_lossy(&bytes).into_owned(),
         timed_out,
-    }
+    };
+    (outcome, code)
 }
 
 fn failed(output: String) -> Outcome {
