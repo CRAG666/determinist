@@ -8,11 +8,13 @@ use serde_json::json;
 use crate::behaviours;
 use crate::checks::{self, Conformance};
 use crate::config::Config;
+use crate::copies;
 use crate::examples;
 use crate::files;
 use crate::objections;
 use crate::state::{Event, Limits, Phase, State, step};
 use crate::store::{self, Record};
+use crate::syntax;
 use crate::taskfile;
 use crate::verify;
 
@@ -317,6 +319,19 @@ fn spec(root: &Path, config: &Config, run: &mut Run) -> io::Result<Verdict> {
     }
 }
 
+/// A test file whose own syntax is broken fails for the wrong reason: red would pass
+/// on it and green would be asked to fix what it may not edit.
+fn unreadable(root: &Path, config: &Config) -> Option<String> {
+    files::files(root, &config.tests)
+        .into_iter()
+        .find_map(|path| {
+            let language = syntax::language(&copies::suffix(&path))?;
+            let line = syntax::broken(language, &fs::read_to_string(&path).ok()?)?;
+            let name = path.strip_prefix(root).unwrap_or(&path).display();
+            Some(format!("{name}:{line}"))
+        })
+}
+
 fn red(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io::Result<Verdict> {
     let now = files::digest(root, &config.tests);
     if !config.tests.is_empty() && files::files(root, &config.tests).is_empty() {
@@ -340,6 +355,13 @@ fn red(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io::Resu
         return Ok(Verdict::Fail(
             "the tests do not parse: correct their syntax".to_string(),
         ));
+    }
+    if config.parse_tests
+        && let Some(place) = unreadable(root, config)
+    {
+        return Ok(Verdict::Fail(format!(
+            "{place} does not parse: correct its syntax"
+        )));
     }
     if !checks_run(root, config, record, Phase::Red, run)? {
         return Ok(Verdict::Advance(Event::CheckFailed));

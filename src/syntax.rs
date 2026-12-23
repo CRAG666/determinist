@@ -1,7 +1,7 @@
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
 
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Node, Parser, Tree};
 
 use crate::mutate::Mutant;
 
@@ -104,16 +104,34 @@ pub fn mutants(language: Language, text: &str, wanted: Option<&BTreeSet<usize>>)
         .collect()
 }
 
-pub fn sites(language: Language, text: &str, wanted: Option<&BTreeSet<usize>>) -> Vec<Site> {
+fn parsed(language: Language, text: &str) -> Option<Tree> {
     let grammar: tree_sitter::Language = match language {
         Language::Rust => tree_sitter_rust::LANGUAGE.into(),
         Language::Python => tree_sitter_python::LANGUAGE.into(),
     };
     let mut parser = Parser::new();
-    if parser.set_language(&grammar).is_err() {
-        return Vec::new();
+    parser.set_language(&grammar).ok()?;
+    parser.parse(text, None)
+}
+
+/// The first line the grammar cannot read, if any.
+pub fn broken(language: Language, text: &str) -> Option<usize> {
+    let tree = parsed(language, text)?;
+    let mut node = tree.root_node();
+    if !node.has_error() {
+        return None;
     }
-    let Some(tree) = parser.parse(text, None) else {
+    while let Some(child) = (0..node.child_count())
+        .filter_map(|index| node.child(index))
+        .find(|child| child.has_error() || child.is_missing())
+    {
+        node = child;
+    }
+    Some(node.start_position().row + 1)
+}
+
+pub fn sites(language: Language, text: &str, wanted: Option<&BTreeSet<usize>>) -> Vec<Site> {
+    let Some(tree) = parsed(language, text) else {
         return Vec::new();
     };
     let mut found = Vec::new();

@@ -11,6 +11,7 @@ pub struct Config {
     pub fix: Option<String>,
     pub syntax_mutation: bool,
     pub compile_once: bool,
+    pub parse_tests: bool,
     pub offline: bool,
     pub checks: Vec<(String, String)>,
     pub versions: Vec<(String, String)>,
@@ -225,6 +226,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
     let free = globs(&root, "free")?;
     let constants = globs(&root, "constants")?;
     let compile_once = flag(&root, "compile_once", true)?;
+    let parse_tests = check.get("parse").is_none();
     let offline = flag(&root, "offline", false)?;
     let limits_table = table(&root, "limits")?.unwrap_or(&empty);
     let limits = Limits {
@@ -287,6 +289,7 @@ pub fn parse(text: &str) -> Result<Config, String> {
         fix,
         syntax_mutation,
         compile_once,
+        parse_tests,
         offline,
         checks: check
             .iter()
