@@ -1,0 +1,3 @@
+min-ident-chars-threshold = 2
+allowed-idents-below-min-chars = ["id", "to"]
+disallowed-names = ["cmd", "tmp", "res", "ret", "val", "idx", "buf", "cfg", "ctx", "out", "err", "msg", "num", "str", "obj", "arr", "pos", "ptr", "dir", "fmt", "arg", "len"]
