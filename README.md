@@ -1,11 +1,16 @@
 # det - deterministic gates for coding agents
 
+[![Release](https://img.shields.io/github/v/release/CRAG666/determinist)](https://github.com/CRAG666/determinist/releases)
+[![Licence: AGPL-3.0-or-later](https://img.shields.io/badge/licence-AGPL--3.0--or--later-blue)](LICENSE)
+![Rust](https://img.shields.io/badge/built%20with-Rust-orange)
+![Agents](https://img.shields.io/badge/agents-Claude%20Code%20%7C%20opencode%20%7C%20pi-informational)
+
 A coding agent says the work is done. `det` makes it prove it.
 
 `det` wraps Claude Code, opencode or pi in a cycle of four phases - **spec, red, green,
 refactor** - and decides when each phase is complete with commands and exit codes: a
 TLA+ model checker, the tests, a strict type check, a naming lint and bugs seeded on
-purpose. The model never grades its own work, and "is anything missing?" is a count,
+purpose (mutation testing). The model never grades its own work, and "is anything missing?" is a count,
 not an opinion.
 
 ```
