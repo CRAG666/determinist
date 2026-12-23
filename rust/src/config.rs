@@ -195,3 +195,18 @@ pub fn parse(text: &str) -> Result<Config, String> {
         agent,
     })
 }
+
+pub fn memory_gb(text: &str) -> Result<Option<u64>, String> {
+    let root: Table = text
+        .parse()
+        .map_err(|e| format!("det.toml is not valid TOML: {e}"))?;
+    let memory = table(&root, "limits")?.and_then(|t| t.get("memory_gb"));
+    match memory {
+        None => Ok(Some(6)),
+        Some(v) => match v.as_integer().and_then(|n| u64::try_from(n).ok()) {
+            Some(0) => Ok(None),
+            Some(gb) => Ok(Some(gb)),
+            None => Err(wrong("memory_gb")),
+        },
+    }
+}
