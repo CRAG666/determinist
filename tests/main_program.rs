@@ -14,7 +14,7 @@ use tempfile::{TempDir, tempdir};
 const DET: &str = env!("CARGO_BIN_EXE_det");
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
-[check]\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+[check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 fn write(root: &Path, relative: &str, text: &str) {
     let path = root.join(relative);
@@ -168,7 +168,7 @@ fn command_from_a_subdirectory_uses_the_project_root() {
 
 #[test]
 fn unparsable_config_exits_1_with_an_error() {
-    let missing_types = "[check]\nspec = \"true\"\ntest = \"true\"\n";
+    let missing_types = "[check]\nnames = false\nspec = \"true\"\ntest = \"true\"\n";
     for config in ["spec = [", "spec = \"x\"\n", missing_types] {
         let dir = project(config);
         let out = det(dir.path(), &["status"]);

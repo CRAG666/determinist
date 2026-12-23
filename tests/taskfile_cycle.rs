@@ -38,7 +38,7 @@ fn project(root: &Path, checks: &str, limits: &str, agent: &str) -> Config {
     write(root, "spec/a.tla", "MODULE a\n");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\n{checks}\
+         [check]\nnames = false\n{checks}\
          [limits]\n{limits}\n[agent]\n{agent}\n"
     );
     write(root, "det.toml", &text);
@@ -201,7 +201,7 @@ fn status_shows_the_task_file_step_limit_in_green() {
     let root = dir.path();
     let config = parse(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = 'true'\ntest = 'true'\ntypes = false\n\
+         [check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\n\
          [limits]\nattempts = 3\ndisputes = 1\nstep_lines = 40\nmutant_timeout_floor = 1\n",
     )
     .unwrap();
@@ -226,7 +226,7 @@ fn hook_config(root: &Path) -> Config {
         root,
         "det.toml",
         "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
-         [check]\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
+         [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
          [limits]\nstep_lines = 3\n",
     );
     let config = parse(&fs::read_to_string(root.join("det.toml")).unwrap()).unwrap();

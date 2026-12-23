@@ -14,7 +14,7 @@ const ECHO_HI: &str = "# Task\n\n```example\n$ echo hi\nhi\n[exit 0]\n```\n";
 fn config(test: &str) -> Config {
     parse(&format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = 'true'\ntest = '{test}'\ntypes = false\n\
+         [check]\nnames = false\nspec = 'true'\ntest = '{test}'\ntypes = false\n\
          [limits]\nmutant_timeout_floor = 1\n"
     ))
     .unwrap()

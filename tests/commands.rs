@@ -13,7 +13,7 @@ use tempfile::tempdir;
 fn config(test: &str) -> Config {
     parse(&format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = \"true\"\ntest = \"{test}\"\ntypes = false\n\
+         [check]\nnames = false\nspec = \"true\"\ntest = \"{test}\"\ntypes = false\n\
          [limits]\nattempts = 3\ndisputes = 1\nstep_lines = 40\nmutant_timeout_floor = 1\n"
     ))
     .unwrap()

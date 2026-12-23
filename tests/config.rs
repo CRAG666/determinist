@@ -2,7 +2,7 @@ use det::config::{Agent, Config, Limits, parse};
 use std::collections::BTreeMap;
 use std::fmt::Debug;
 
-const BASE: &str = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
+const BASE: &str = "[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
 
 fn parsed(text: &str) -> Config {
     parse(text).unwrap_or_else(|error| panic!("expected Ok, got Err({error})"))
@@ -127,7 +127,7 @@ fn offline_true_is_read() {
 
 #[test]
 fn checks_keep_file_order() {
-    let text = "[check]\nvectors = \"v\"\ntypes = \"ty\"\ntest = \"t\"\n\
+    let text = "[check]\nnames = false\nvectors = \"v\"\ntypes = \"ty\"\ntest = \"t\"\n\
                 spec = \"s\"\nconformance = \"c\"\n";
     assert_eq!(
         parsed(text).checks,
@@ -143,7 +143,7 @@ fn checks_keep_file_order() {
 
 #[test]
 fn types_false_leaves_types_out() {
-    let text = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = false\n";
+    let text = "[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = false\n";
     let config = parsed(text);
     assert_eq!(config.checks, pairs(&[("spec", "s"), ("test", "t")]));
     assert_eq!(config.check("types"), None);
@@ -159,7 +159,7 @@ fn types_command_is_a_check() {
 
 #[test]
 fn non_string_check_entries_are_skipped() {
-    let text = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\nflag = true\n";
+    let text = "[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\nflag = true\n";
     assert_eq!(
         parsed(text).checks,
         pairs(&[("spec", "s"), ("test", "t"), ("types", "ty")])
@@ -168,7 +168,7 @@ fn non_string_check_entries_are_skipped() {
 
 #[test]
 fn extra_checks_are_the_other_names_in_file_order() {
-    let text = "[check]\nvectors = \"v\"\nspec = \"s\"\nstatic = \"st\"\n\
+    let text = "[check]\nnames = false\nvectors = \"v\"\nspec = \"s\"\nstatic = \"st\"\n\
                 test = \"t\"\nzeta = \"z\"\ntypes = \"ty\"\nconformance = \"c\"\n";
     assert_eq!(parsed(text).extra_checks(), vec!["vectors", "zeta"]);
 }
@@ -236,7 +236,7 @@ fn error_no_check_table() {
 #[test]
 fn error_no_spec() {
     assert_eq!(
-        err("[check]\ntest = \"t\"\ntypes = \"ty\"\n"),
+        err("[check]\nnames = false\ntest = \"t\"\ntypes = \"ty\"\n"),
         "det.toml needs a `spec` command under [check]: the model checker"
     );
 }
@@ -244,7 +244,7 @@ fn error_no_spec() {
 #[test]
 fn error_no_test() {
     assert_eq!(
-        err("[check]\nspec = \"s\"\ntypes = \"ty\"\n"),
+        err("[check]\nnames = false\nspec = \"s\"\ntypes = \"ty\"\n"),
         "det.toml needs a `test` command under [check]"
     );
 }
@@ -252,7 +252,7 @@ fn error_no_test() {
 #[test]
 fn error_types_missing() {
     assert_eq!(
-        err("[check]\nspec = \"s\"\ntest = \"t\"\n"),
+        err("[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\n"),
         "det.toml needs `types` under [check]: a strict type check command, or `false` to turn it off"
     );
 }
@@ -260,7 +260,7 @@ fn error_types_missing() {
 #[test]
 fn error_types_true() {
     assert_eq!(
-        err("[check]\nspec = \"s\"\ntest = \"t\"\ntypes = true\n"),
+        err("[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = true\n"),
         "det.toml needs `types` under [check]: a strict type check command, or `false` to turn it off"
     );
 }
@@ -320,15 +320,15 @@ fn errors_follow_table_order() {
         "det.toml needs a [check] table"
     );
     assert_eq!(
-        err("spec = 1\n[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n"),
+        err("spec = 1\n[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n"),
         "det.toml: spec has the wrong type"
     );
     assert_eq!(
-        err("mutation = \"bogus\"\n[check]\ntest = \"t\"\ntypes = \"ty\"\n"),
+        err("mutation = \"bogus\"\n[check]\nnames = false\ntest = \"t\"\ntypes = \"ty\"\n"),
         "det.toml needs a `spec` command under [check]: the model checker"
     );
     assert_eq!(
-        err("mutation = \"bogus\"\n[check]\nspec = \"s\"\ntypes = \"ty\"\n"),
+        err("mutation = \"bogus\"\n[check]\nnames = false\nspec = \"s\"\ntypes = \"ty\"\n"),
         "det.toml needs a `test` command under [check]"
     );
 }

@@ -48,7 +48,7 @@ impl Fixture {
 fn config_text(test: &str, extra: &str) -> String {
     format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\nfree = [\"notes/*\"]\n\
-         [check]\nspec = \"true\"\ntest = \"{test}\"\ntypes = false\n\
+         [check]\nnames = false\nspec = \"true\"\ntest = \"{test}\"\ntypes = false\n\
          [limits]\nstep_lines = 3\n{extra}"
     )
 }

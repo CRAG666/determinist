@@ -7,7 +7,7 @@ use det::config::{Config, parse};
 use det::session::offline;
 
 fn config(top: &str, body: &str, tables: &str) -> Config {
-    parse(&format!("{top}\n[check]\n{body}\n{tables}")).unwrap()
+    parse(&format!("{top}\n[check]\nnames = false\n{body}\n{tables}")).unwrap()
 }
 
 fn checks(spec: &str, extra: &str) -> String {

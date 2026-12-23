@@ -5,7 +5,7 @@ use det::config::parse;
 use tempfile::{TempDir, tempdir};
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-     [check]\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+     [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 const USAGE_SPENT: &str = "[det] usage: det spent TOKENS USD [NOTE]\n";
 

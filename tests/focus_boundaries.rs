@@ -17,7 +17,7 @@ fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
 
 fn seed(root: &Path, focus: &str, test: &str) -> Seeding {
     let text = format!(
-        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
+        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
     );
     seed_code(root, &parse(&text).unwrap(), true, 0.2).unwrap()
 }

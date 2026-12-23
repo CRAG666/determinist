@@ -7,7 +7,7 @@ use det::taskfile::{current, remember, step_limit, step_lines};
 fn config() -> Config {
     parse(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
+         [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
          [limits]\nattempts = 3\ndisputes = 1\nstep_lines = 40\nmutant_timeout_floor = 1\n",
     )
     .unwrap()

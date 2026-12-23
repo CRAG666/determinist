@@ -10,7 +10,7 @@ use det::worktasks::{accept, start};
 use tempfile::{TempDir, tempdir};
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-     [check]\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+     [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 const NAME_RULE: &str = "a task name is made of lowercase letters, digits and -";
 

@@ -1,12 +1,12 @@
 use det::config::parse;
 
-const BASE: &str = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
+const BASE: &str = "[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
 const TEST_MSG: &str = "det.toml needs a `test` command under [check]";
 const MUTATION_MSG: &str = "det.toml: `mutation` is \"text\" or \"syntax\"";
 
 #[test]
 fn missing_test_is_reported_before_wrong_type_of_tests() {
-    let text = "tests = 1\n[check]\nspec = \"s\"\ntypes = \"ty\"\n";
+    let text = "tests = 1\n[check]\nnames = false\nspec = \"s\"\ntypes = \"ty\"\n";
     assert_eq!(parse(text).unwrap_err(), TEST_MSG);
 }
 

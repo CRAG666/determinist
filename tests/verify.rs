@@ -47,7 +47,7 @@ fn owned(text: &str) -> String {
 
 fn setup(root: &Path, top: &str, check: &str, limits: &str) -> Config {
     let toml = format!(
-        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\nfree = [\"docs/*\"]\n{top}\n[check]\n{check}\n\n[limits]\n{limits}"
+        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\nfree = [\"docs/*\"]\n{top}\n[check]\nnames = false\n{check}\n\n[limits]\n{limits}"
     );
     put(root, "det.toml", &toml);
     parse(&toml).unwrap()

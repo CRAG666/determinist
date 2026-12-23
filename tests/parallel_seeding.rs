@@ -50,7 +50,7 @@ fn project(root: &Path, test: &str, limits: &str) -> Config {
     let escaped = test.replace('\\', "\\\\").replace('"', "\\\"");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = 'true'\ntest = \"{escaped}\"\ntypes = false\nstatic = 'true'\n\
+         [check]\nnames = false\nspec = 'true'\ntest = \"{escaped}\"\ntypes = false\nstatic = 'true'\n\
          [limits]\nmutant_timeout_floor = 1\n{limits}\n"
     );
     write(root, "det.toml", &text);
@@ -275,7 +275,7 @@ fn session_prompt_lists_the_surviving_bugs() {
     write(root, "agent.sh", "printf '%s' \"$2\" > prompt.txt\n");
     write(root, ".det/survivors.txt", &format!("{SURVIVOR_LINES}\n"));
     let text = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = 'true'\ntest = 'true'\ntypes = false\nconformance = 'true'\n\
+         [check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\nconformance = 'true'\n\
          [limits]\n\n[agent]\ncommand = \"sh agent.sh {effort} {prompt}\"\n\
          efforts = [\"low\"]\nsandbox = false\ntask = \"TASK.md\"\n";
     write(root, "det.toml", text);

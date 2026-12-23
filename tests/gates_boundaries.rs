@@ -11,7 +11,7 @@ use serde_json::Value;
 fn config(test: &str, checks: &str) -> Config {
     parse(&format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nspec = 'true'\ntest = '{test}'\n{checks}\n\
+         [check]\nnames = false\nspec = 'true'\ntest = '{test}'\n{checks}\n\
          [limits]\nmutant_timeout_floor = 1\nmutant_timeout_factor = 1\n"
     ))
     .unwrap()
