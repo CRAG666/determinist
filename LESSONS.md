@@ -109,11 +109,15 @@ Each row is a lesson implemented by the Rust det on its own source, one task eac
 | 26 | a memory limit on everything det runs | 6 | $0.076 |
 | 27 | seeding bugs on the syntax tree, Rust and Python | 10 | $0.130 |
 | 29 | the task file drives the cycle: contract check, bounded red, own step limit | 7 | $0.123 |
-| 31 | constants file, accepted tests protected in red, approvals per tool call, a limit in refactor | 3 | $0.044 |
+| 22 | seeding in copies of the project, several at a time | 6 | stopped: a person removed a wait no test could pin |
+| 28 | the gates seed in copies | – | code merged; its own refactor gate was never finished |
+| 31 | approvals per tool call, a limit in refactor. Its other four behaviours were counted as done and were not: see below | 3 | $0.044 |
+| 32 | one place for a write that build tools must notice | 4 | $0.050 |
 | 30 | the operator's commands: `det task start`, `det task accept`, `det spent`, `det cost` | 6 | $0.073 |
 
 Task 31 was the first written with numbered behaviours. It took three sessions and
-ended without the closing red session that every earlier task paid for.
+ended without the closing red session that every earlier task paid for. It also ended
+without four of its seven behaviours, which is the first row of the next table but one.
 
 ## Found while implementing these lessons
 
@@ -128,7 +132,69 @@ Kept apart on purpose: these go into one more round after the plan above is done
 | Two tasks changed the same file without being told about each other. | Task 23 needed a command's exit code and added `run_coded` to `src/exec.rs`; task 26 added the memory limit to the same function. Both passed their gates alone; the merge conflicted and the orchestrator resolved it by hand. | A task declares the files it may write, and `det` refuses to start two tasks whose write sets overlap. A contract that needs something from another module must say so, so that it is planned and not improvised. |
 | A surviving bug can be telling the truth about the contract. | Task 22 stopped after six sessions on `<=` → `<` in a wait before a write. The contract asked for that wait and also for a check of the file's stamp after the write. The check alone guarantees the result, so the wait was redundant and no test could miss it. The person removed the wait; `det`'s message had said it: "remove it if nothing requires it". | When the same survivor outlasts a session, say so in the stop message and suggest that the code may be redundant. The agent could not remove it because the contract required it: let a session report "the contract requires code no test can pin" as a kind of dispute. |
 | Behaviour numbers collide between tasks. | Task 32 numbered its behaviours B01 to B05, like task 31. The tests of task 31 already carried `b01_` to `b07_`, so every behaviour of task 32 counted as covered and `det run` ended at once: "complete: 0 sessions". | A behaviour's number must be unique in the project. `det run` refuses a task file whose numbers are already carried by a test, and suggests prefixing them with the task's number. |
+| A count that is defined loosely is wrong with full confidence. | Task 31 listed B01 to B07. `det run` counted B01 to B04 as covered and finished, and the orchestrator reported the constants file and the protection of accepted tests as done. They were not: the text `b01_` to `b04_` already stood inside strings of older test files, and the count looked for the number anywhere in any test file. Found only when a person read the code. | A behaviour counts only in a test definition (`fn b0301_…`, `def test_b0301_…`), and only in test files that are new or changed since the task began. A number that an older test carries is refused before the first session. |
+| A module that nothing calls passes every gate. | Task 27 produced `det::syntax`, with 44 tests and every seeded bug detected, and a `mutation` key in `det.toml`. No gate ever called it: bugs were still seeded with the text rules. The contract asked for the module and never for its use. | A contract ends with an `example` block that shows the behaviour from the outside, through the program. A module is not done until something reaches it. |
+| A placeholder in a contract is implemented as written. | The contract of the program showed an error message as `[det] ERROR: …`, meaning "the error text goes here". The program printed the word `ERROR`, and its tests required it. | The same rule as for samples: a contract shows real text. Where a part varies, say which part and give two real instances. |
+| A new seeding rule finds what the old ones could not. | The first run of the syntax-tree rules on the Python example: `@dataclass(frozen=True)` flipped to `False` passed all 14 tests. Nothing tested that a library cannot be changed in place. | The example has the test now. Rules are worth adding per language; each one is a class of untested code. |
+| No gate reads the code the way a person does. | 627 names such as `g`, `cmd`, `out`, `r`, `n` passed every gate of 19 tasks: 240 in the code and 387 in the tests. Ten agents renamed them in one round once the lint existed. | `names` is a required check, like `types`: a command or `false`. It runs in refactor, where both code and tests can be edited. |
+| Most of the clock went to values that do not matter. | A refactor session for the length of an excerpt, another for a five-millisecond wait, one survivor per session. | Four changes together: every survivor is reported at once; values with no observable effect live in the constants file, written before the run; a session can object to a bug it cannot pin and go on, and a person settles the objections when the task is accepted; the effort rises only when a session changes nothing. |
+| An objection has to name one bug, not a kind of bug. | The first key for an objection left out the line number so that it would survive an edit. A test written by an agent showed the cost: the same change on another line of the file was waived too. | The key is the change plus the text of its line. |
+| A failed start left its claim behind. | `det task start NAME FILE` registered the task's write set and then failed to create the checkout. The claim stayed and blocked every later task that touched those files. Found by a test an agent wrote from the description of the behaviour. | A start that fails releases its claim. Having tests written by someone who did not write the code found two faults in a day. |
 | A stopped run leaves a seeded bug in the tree until the next seeding. | Task 28 was stopped during seeding; `src/config.rs` kept the bug. The Rust det puts files back only when the next seeding starts, so `det status`, the hooks and the tests in between all see wrong code. The person put the file back by hand from `.det/mutating.json`. | Every command and hook recovers first. Seeding in copies, once the gates use it, never touches the tree at all. |
+
+## The direct round
+
+On 2026-12-23 the owner had seen enough of the cycle: most faults were the
+orchestrator's, not the tool's. What was left of this file was implemented directly,
+without `det run`, and then checked against the acceptance scenario and with real
+agents. The table says where each lesson is now.
+
+| Lesson | Where it is |
+|---|---|
+| A step limit per task; the largest refused edit | `step_lines` in the task file's front matter; a refused edit logs its size and `det run` prints the largest when it stops |
+| Red satisfied by tests that do not compile | `det` reads the syntax of the test files in red (tree-sitter for Rust and Python), or runs the `parse` check |
+| Approvals are never cleared | an approval belongs to one tool call and is dropped when the phase changes |
+| Seeding changes the working tree; a stopped run leaves a bug in it; `det status` should show it | every bug, in code and in spec, is seeded in a copy under `.det/copies`. The code that changed the tree, its lock file and its recovery are gone |
+| `PWD` did not follow the directory | set wherever a command starts |
+| The agent can read the tool's source | a compiled program; the prompts carry what a session needs |
+| The closing red session; red is open-ended | numbered behaviours, counted in this task's test definitions |
+| A spec cannot pin its initial values | numbers in `Init` are not seeded; the pattern is in `docs/spec-patterns.md` |
+| Phase changes need action properties | `docs/spec-patterns.md` |
+| The effort ladder climbs during progress | the effort rises only when the failure after a session equals the one before it; `[limits] sessions` bounds a phase |
+| Tests pin incidental constants; a constant with no effect stalls a task | the `constants` files: only a person edits them, nothing in them is seeded, and they are read-only in the sandbox |
+| Refactor has no size limit | the step limit applies to refactor |
+| The output reads like a crash | one line per check as it starts and ends, one line that says what a failure means, the raw output in `.det/checks/` |
+| A test can contradict accepted code | the green prompt says accepted code is part of the contract |
+| Text seeding finds few places in Rust | syntax-tree rules are the default for Rust and Python: operators, booleans, numbers, strings, `!`, `Some`/`None`, `min`/`max`, `is_some`/`is_none`, `is_ok`/`is_err`. `Ok` to `Err` as constructors was left out: it seldom type-checks |
+| `det run` starts without its task file | refused |
+| Parallel work needs setup by hand; operator chores | `det task start`, `det task accept`, `det task check` |
+| Agents change accepted tests | refused in red unless a dispute is open; read-only in the sandbox |
+| A session runs out of time while its work is good | time `det` spends answering a session does not count against it; the stop hook and `det test` give a session the quick gate: every check and only the bugs that already survived |
+| Surviving bugs are configuration constants | the red prompt says every literal needs a test |
+| Nothing bounds the memory of a check | `[limits] memory_gb`, through `systemd-run` or `ulimit` |
+| A killed run leaves no trace | each seeded bug is logged before it runs; the run logs the version and hash of the program that drove it |
+| A relayed command outlives its session | what a session started through the relay is killed when the session ends |
+| The retry multiplies the cost; a time limit counted as detection | a bug that ran out of time is tried once more, alone, with twice the limit |
+| A made-up example passes every gate | `sample` blocks: what the tools really print, checked before any session |
+| Modules that pass alone fail together | `eval/scenario.py`, 116 checks on two projects; the orchestrator skill says to run one from the first program on |
+| A case left to be inferred; an agent bent the code | executable `example` blocks; the orchestrator skill: ask first, state each rule where it applies |
+| Waiting for the clock does not give a later stamp | `det::stamp` reads the stamp back; copies remove most of the need |
+| Strict typing is a gate | `types`: a command or `false`, with the usual command named per language |
+| Names must read well | `names`: a command or `false`; this crate denies clippy's `min_ident_chars` and `disallowed_names` |
+| A task that only restructures | `kind: refactor` in the front matter |
+| Every bug recompiles the project | Rust: one build with every bug inside, one switched on per run through `DET_BUG`. Bugs that do not compile are found by halving and remembered |
+| Bugs one after another | copies, `[limits] jobs` at a time, results in bug order |
+| Every bug runs every test | `focus`: the tests named after the source file run first. This is a naming rule, not measured coverage |
+| An accepted test change seeds everything | verdicts kept under the hash of the seeded code and its tests |
+| One session per surviving constant | every survivor is listed in the prompt; objections |
+| Nothing verifies the orchestrator's contracts | `example` and `sample` blocks, `det task check`, the refusal of numbers already carried |
+| The orchestrator's cost is not counted | `det spent`, `det cost` |
+| A scratch test left behind | `det run` lists the task's test files that carry none of its behaviours |
+| A gate that is compiling looks dead | `[det] NAME: running` |
+| The tool has to be frozen by hand | `cargo install --path .`, `det version`, the run's log entry |
+| Two tasks changed the same file | `writes` in the front matter: enforced on edits, and two open tasks may not share a file |
+| A survivor that tells the truth about the contract | the prompt names the bugs that survived the last session too; `det object` |
+| Behaviour numbers collide | refused before the first session |
 
 ## Cost so far
 
