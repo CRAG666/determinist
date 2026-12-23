@@ -10,7 +10,7 @@ COPIES = 2
 ACTIONS = {"Loan": loan, "Return": give_back}
 
 
-def spec_state(library: Library) -> dict:
+def spec_state(library: Library) -> dict[str, object]:
     return {
         "available": {"#map": sorted(library.available.items())},
         "loans": {"#set": sorted(library.loans)},

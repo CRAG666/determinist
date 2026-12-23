@@ -356,6 +356,7 @@ class Project:
         self.out = sys.stdout
         self.conformance_expired = False
         self.timeouts = 0
+        self.relayed: set[subprocess.Popen] = set()
         self.spec_graph_cache: (
             tuple[set[str], dict[tuple[str, str], set[str]]] | None
         ) = None
@@ -905,7 +906,7 @@ class Project:
         )
 
     def mutant_detected(self, timeout: float) -> bool:
-        for limit in (timeout, timeout * self.limits["mutant_timeout_factor"]):
+        for limit in (timeout, timeout * 2):
             passed, _, timed_out = self.tests_pass(limit)
             if passed:
                 passed = self.conformance_difference(limit) is None
@@ -1052,26 +1053,28 @@ class Project:
         )
 
     def serve_relay(self) -> str:
-        root = self.root
+        root, relayed = self.root, self.relayed
 
         class Relay(socketserver.StreamRequestHandler):
             def handle(self) -> None:
                 request = json.loads(self.rfile.readline())
                 cwd = Path(request["cwd"])
-                finished = subprocess.run(
+                process = subprocess.Popen(
                     [sys.executable, Path(__file__).resolve(), *request["argv"]],
-                    input=request["stdin"],
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
                     cwd=cwd if cwd.is_relative_to(root) else root,
                     env=os.environ | {"DET_ORCHESTRATED": "1"},
-                    capture_output=True,
                     text=True,
-                    check=False,
+                    start_new_session=True,
                 )
-                reply = {
-                    "code": finished.returncode,
-                    "stdout": finished.stdout,
-                    "stderr": finished.stderr,
-                }
+                relayed.add(process)
+                try:
+                    stdout, stderr = process.communicate(request["stdin"])
+                finally:
+                    relayed.discard(process)
+                reply = {"code": process.returncode, "stdout": stdout, "stderr": stderr}
                 self.wfile.write(json.dumps(reply).encode())
 
         path = root / ".det" / "socket"
@@ -1333,6 +1336,11 @@ def run(project: Project, args) -> None:
             {"DET_ORCHESTRATED": "1", "DET_PHASE": phase, "DET_EFFORT": efforts[level]}
             | ({"DET_SOCKET": relay} if relay else {}),
         )
+        for relayed in list(project.relayed):
+            kill_group(relayed)
+            relayed.wait()
+        if project.mutation_backup.exists() and not project.mutation_running():
+            project.restore_mutated_source()
         project.reload()
         if restored := project.restore_unsealed():
             print(f"[det] restored after shell writes: {', '.join(restored)}")

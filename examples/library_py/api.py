@@ -1,10 +1,12 @@
 import json
 from collections.abc import Callable, Iterable
+from typing import Any
+from wsgiref.types import WSGIEnvironment
 
 from library import Library, Rejected, add_book, give_back, loan
 
 StartResponse = Callable[[str, list[tuple[str, str]]], object]
-Application = Callable[[dict, StartResponse], Iterable[bytes]]
+Application = Callable[[WSGIEnvironment, StartResponse], Iterable[bytes]]
 
 STATUS_LINES = {
     200: "200 OK",
@@ -19,7 +21,9 @@ STATUS_LINES = {
 def make_app() -> Application:
     library = Library()
 
-    def route(method: str, path: list[str], body: dict) -> tuple[int, dict]:
+    def route(
+        method: str, path: list[str], body: dict[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
         nonlocal library
         match method, path:
             case "GET", ["books"]:
@@ -37,7 +41,7 @@ def make_app() -> Application:
                 return 204, {}
         return 404, {"error": "not_found"}
 
-    def app(environ: dict, start_response: StartResponse) -> Iterable[bytes]:
+    def app(environ: WSGIEnvironment, start_response: StartResponse) -> Iterable[bytes]:
         path = environ["PATH_INFO"].split("/")[1:]
         length = int(environ.get("CONTENT_LENGTH") or 0)
         try:
