@@ -15,5 +15,6 @@ pub mod seeding;
 pub mod session;
 pub mod state;
 pub mod store;
+pub mod syntax;
 pub mod tla;
 pub mod verify;
