@@ -32,6 +32,7 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | The effort ladder climbs when the agent is making progress. | Task 02 refactor: the low session fixed one surviving bug, the gate then showed a different one, and the phase was repeated at medium. A third survivor would have used the last level and a fourth would have stopped the run. | Raise the effort only when the same failure repeats. Report several survivors at once, not the first. |
 | Seeded bugs make tests pin incidental constants. | `src/tla.rs:93`: the survivor was the length of an excerpt in an error message, `take(12)`. The fix was a test that pins 12 characters. | Open: a way to keep such values out of seeding without a flag the agent can abuse, such as constants declared in a file the agent cannot edit. |
 | Refactor has no size limit. | `src/tla.rs` went from 188 lines in green to 221 after two refactor sessions. | Apply the step limit to refactor too, or report the growth. |
+| The output of `det run` reads like a crash when it is working. | Twice the person watching the pane reported an error (tasks 02 and 03). Both times the run was alive: the pane showed the compiler errors of a gate that is meant to fail in red and at the start of green. | Print one line that says what the failure means ("red: the checks fail, as they should – starting green") and keep the raw check output in the log, not on screen. |
 
 ## Cost so far
 

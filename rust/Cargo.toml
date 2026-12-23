@@ -14,3 +14,4 @@ path = "spec/conformance.rs"
 [dependencies]
 regex = "1.13.2"
 serde_json = "1.0.157"
+similar = "3.3.0"
