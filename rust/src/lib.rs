@@ -5,4 +5,5 @@ pub mod graph;
 pub mod mutate;
 pub mod session;
 pub mod state;
+pub mod store;
 pub mod tla;
