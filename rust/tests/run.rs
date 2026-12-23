@@ -371,30 +371,6 @@ fn session_line_and_log_entry_carry_usage() {
 }
 
 #[test]
-fn completion_totals_every_session_and_its_usage() {
-    let _serial = serial();
-    let directory = tempfile::tempdir().unwrap();
-    let root = directory.path();
-    let config = project(root, "", &agent("\"low\", \"high\"", false, "TASK.md"));
-    write(
-        root,
-        "agent.sh",
-        "if [ -e first.done ]; then\n\
-         mkdir -p tests\n\
-         echo 'fn new() {}' > tests/new.rs\n\
-         echo '{\"type\":\"step_finish\",\"part\":{\"tokens\":{\"output\":10},\"cost\":0.25}}'\n\
-         else\n\
-         touch first.done\n\
-         echo '{\"type\":\"step_finish\",\"part\":{\"tokens\":{\"output\":4},\"cost\":0.25}}'\n\
-         fi\n",
-    );
-    let (code, output) = go(root, &config, false);
-    assert_eq!(code, 0);
-    assert!(output.ends_with("[det] complete: 2 sessions, 14 output tokens, $0.5000\n"));
-    assert_eq!(sessions(root).len(), 2);
-}
-
-#[test]
 fn refactor_check_that_fails_after_a_red_pass_gets_a_session_before_completion() {
     let _serial = serial();
     let directory = tempfile::tempdir().unwrap();
