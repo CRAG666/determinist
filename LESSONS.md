@@ -14,6 +14,7 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | The line limit is enforced before the edit happens. | Task 02: two edits refused at 258 and 201 lines; the agent then fit the parser in 188. |
 | Real Claude Code sessions work inside the bubblewrap sandbox. | Tasks 01 and 02 ran with `sandbox = true`. |
 | Seeded bugs find untested code in a module with no spec behind it. | Task 02 (a parser, outside the TLA+ spec): two survivors, `src/tla.rs:93` and `:108`. Each was closed in one refactor session; the last run seeded 69 bugs and all were detected. |
+| Tasks run in parallel when each has its own checkout. | Tasks 04 to 08: five `det run` at once, one git worktree and one `.det` each. The only merge conflict was `src/lib.rs`, one `pub mod` line per task. |
 | Seeded spec bugs force a tighter spec. | `spec/Det.tla` first let a dispute survive into the spec phase; the surviving mutant showed it. |
 
 ## What to change in the Rust det
@@ -36,6 +37,11 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | A test can contradict a module that is already accepted. | Task 03: a test expected `a\\b` to read as `a\b`, which `src/tla.rs` from task 02 does not do. Green disputed it instead of changing the older module. | Works as designed. The prompt could say it outright: code accepted in an earlier cycle is part of the contract. |
 | Text seeding finds few places to change in Rust. | Bugs seeded per module: 33 in 126 lines (state), 69 in 221 (parser), 19 in 139 (graph). Iterator chains have few spaced operators, and a lifetime such as `'a` is read as the start of a string, which hides the rest of the line. | Seed on the syntax tree by default, and add Rust changes: `Some`/`None`, `Ok`/`Err`, `true`/`false`, dropping `!`, `min`/`max`. |
 | `det run` starts with a task file that does not exist. | The person launched task 04 before its file was written; the run began anyway and had to be killed. | Refuse to start when the task file is missing. |
+| Parallel work needs setup by hand. | For each worktree the person ran `det next` to pass the spec gate again and `det trust` so that only new lines are seeded, then merged and ran `det trust` on the result. | A command that starts a task in a fresh worktree with the verified state carried over, and one that accepts a merged branch. |
+| Red is open-ended. | Task 05 took 14 sessions: the module was right after the first green, and red then opened four more small cycles, each adding a test file. Task 08 took 10 sessions the same way. | Bound it: the task file lists the behaviours, and red ends when each one has a test. |
+| Agents change accepted test files although the prompt says to add a new one. | Tasks 05, 06 and 07 each ended with a full seeding of 136 to 169 bugs because a red session edited a test file that was already accepted. | Refuse an edit to an accepted test file in red; allow it only after a dispute. |
+| A session can run out of time while its work is good. | Task 04, refactor at effort high: 900 s, cut off, and the gate then passed with 60 bugs detected. The stop hook was re-running the whole gate, seeding included. | In the stop hook, run the fast checks only; leave seeding to the orchestrator. |
+| Most surviving bugs are configuration constants. | `"PYTHONHASHSEED"`, the safe characters of `quote`, the `"--"` comment marker, a 50 ms wait. Each took a refactor session to pin. | Tell the red session up front that every literal the code returns or depends on needs a test. |
 
 ## Requirements added by the owner
 
@@ -50,6 +56,14 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | 01 state machine | 3 | 10 953 | $0.024 | 0 | 0 |
 | 02 TLC state parser | 7 | 47 487 | $0.071 | 2 | 2 |
 | 03 state graph and conformance | 3 | 45 106 | $0.052 | 1 | 0 |
+| 04 seeding bugs in text | 6 | 88 070 | $0.099 | 4 | 3 |
+| 05 reading det.toml | 14 | 84 604 | $0.142 | 0 | 0 |
+| 06 files and sealing | 5 | 65 043 | $0.083 | 0 | 2 |
+| 07 running commands | 5 | 52 947 | $0.074 | 0 | 2 |
+| 08 session prompt, sandbox, usage | 10 | 52 245 | $0.092 | 0 | 3 |
+
+Tasks 04 to 08 ran at the same time, each in its own git worktree. After merging them
+the crate has 1 431 lines of code, 2 784 lines of tests and 254 passing tests.
 
 ## Open questions
 
