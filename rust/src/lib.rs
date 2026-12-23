@@ -1,4 +1,5 @@
 pub mod checks;
+pub mod commands;
 pub mod config;
 pub mod exec;
 pub mod files;
