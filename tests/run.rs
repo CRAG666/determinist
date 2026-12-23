@@ -53,7 +53,7 @@ fn project_with(root: &Path, checks: &str, limits: &str, agent: &str) -> Config 
     parse(&text).unwrap()
 }
 
-fn go(root: &Path, config: &Config, orchestrated: bool) -> (i32, String) {
+fn drive(root: &Path, config: &Config, orchestrated: bool) -> (i32, String) {
     let setup = Setup {
         root,
         config,
@@ -139,7 +139,7 @@ fn orchestrated_run_refuses_to_start() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "", &agent("\"low\"", false, "TASK.md"));
-    let (code, output) = go(root, &config, true);
+    let (code, output) = drive(root, &config, true);
     assert_eq!(code, 1);
     assert_eq!(output, "[det] `det run` is already driving this session\n");
 }
@@ -152,7 +152,7 @@ fn config_without_agent_table_refuses_to_start() {
     let text = "[check]\nspec = 'true'\ntest = 'true'\ntypes = false\n";
     write(root, "det.toml", text);
     let config = parse(text).unwrap();
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert_eq!(output, "[det] det.toml has no [agent] table\n");
 }
@@ -163,7 +163,7 @@ fn missing_task_file_refuses_to_start() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "", &agent("\"low\"", false, "missing.md"));
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.starts_with("[det] there is no task file at "));
     assert!(output.ends_with("missing.md\n"));
@@ -178,7 +178,7 @@ fn sandbox_without_bwrap_on_path_refuses_to_start() {
     let empty = tempfile::tempdir().unwrap();
     let original = std::env::var_os("PATH");
     unsafe { std::env::set_var("PATH", empty.path()) };
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     match original {
         Some(path) => unsafe { std::env::set_var("PATH", path) },
         None => unsafe { std::env::remove_var("PATH") },
@@ -205,7 +205,7 @@ fn sandbox_with_bwrap_on_path_does_not_refuse_to_start() {
     paths.insert(0, fake.path().to_path_buf());
     let joined = std::env::join_paths(paths).unwrap();
     unsafe { std::env::set_var("PATH", &joined) };
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     unsafe { std::env::set_var("PATH", &original) };
     assert_eq!(code, 0);
     assert!(!output.contains("bubblewrap"));
@@ -285,7 +285,7 @@ fn run_completes_when_every_gate_already_passes() {
     write(root, "tests/a.rs", "test\n");
     write(root, ".det/state.json", STALE_RED);
     write(root, "agent.sh", RECORDING);
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 0);
     assert!(output.contains("[det] the new tests already pass: nothing to implement\n"));
     assert!(output.contains("[det] phase: refactor – only src or tests can be edited\n"));
@@ -301,7 +301,7 @@ fn agent_that_changes_nothing_once_the_tests_fail_to_fail_completes_the_run() {
     let config = project(root, "", &agent("\"low\"", false, "TASK.md"));
     write(root, "tests/a.rs", "test\n");
     write(root, "agent.sh", "true\n");
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 0);
     assert!(output.ends_with("[det] complete: 1 sessions, 0 output tokens, $0.0000\n"));
 }
@@ -313,7 +313,7 @@ fn agent_that_never_satisfies_the_gate_is_tried_at_each_effort_then_refused() {
     let root = directory.path();
     let config = project(root, "", &agent("\"low\", \"high\"", false, "TASK.md"));
     write(root, "agent.sh", RECORDING);
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.contains("[det] phase: red – only tests can be edited\n"));
     assert!(output.ends_with(
@@ -332,7 +332,7 @@ fn agent_without_efforts_is_refused_without_a_session() {
     let root = directory.path();
     let config = project(root, "", &agent("", false, "TASK.md"));
     write(root, "agent.sh", RECORDING);
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.ends_with(
         "[det] red: there are no tests yet: write the tests first, then the code, even at effort . A person has to look\n"
@@ -351,7 +351,7 @@ fn session_line_and_log_entry_carry_usage() {
         "agent.sh",
         "echo '{\"type\":\"turn_end\",\"message\":{\"usage\":{\"output\":4,\"cacheRead\":3,\"cacheWrite\":2,\"cost\":{\"total\":0.25}}}}'\n",
     );
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.contains("[det] red: session at effort low – "));
     assert!(output.contains("4 output_tokens"));
@@ -380,7 +380,7 @@ fn refactor_check_that_fails_after_a_red_pass_gets_a_session_before_completion()
     write(root, "tests/a.rs", "test\n");
     write(root, ".det/state.json", STALE_RED);
     write(root, "agent.sh", "touch static.ok\n");
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 0);
     assert!(output.contains("[det] refactor: session at effort low – "));
     assert!(output.ends_with("[det] complete: 1 sessions, 0 output tokens, $0.0000\n"));
@@ -404,7 +404,7 @@ fn a_session_that_moves_the_phase_starts_the_next_phase_at_the_lowest_effort() {
         "agent.sh",
         "printf '%s\\n' \"$1\" >> efforts.log\nif [ ! -e moved ]; then\ntouch moved\nprintf '%s' '{\"phase\":\"spec\",\"budget\":3,\"allowance\":2,\"disputed\":false,\"tests_digest\":\"stale\",\"spec_digest\":null,\"dispute\":null,\"disputed_digest\":null,\"approved\":[]}' > .det/state.json\nfi\n",
     );
-    let (code, _) = go(root, &config, false);
+    let (code, _) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert_eq!(
         fs::read_to_string(root.join("efforts.log")).unwrap(),
@@ -421,7 +421,7 @@ fn agent_is_given_the_prompt_and_told_when_the_spec_covers_transitions() {
     let agent = "command = \"sh agent.sh {effort} {prompt}\"\nefforts = [\"low\"]\nsandbox = false\ntask = \"TASK.md\"";
     let config = project_with(root, checks, "", agent);
     write(root, "agent.sh", "printf '%s' \"$2\" > prompt.txt\n");
-    let (code, _) = go(root, &config, false);
+    let (code, _) = drive(root, &config, false);
     assert_eq!(code, 1);
     let prompt = fs::read_to_string(root.join("prompt.txt")).unwrap();
     assert!(prompt.contains("TASK.md"));
@@ -440,7 +440,7 @@ fn agent_is_told_its_phase_and_effort() {
         "printf '%s %s %s\\n' \"$DET_ORCHESTRATED\" \"$DET_PHASE\" \"$DET_EFFORT\" > env.txt\n",
     );
     let tools = tempfile::tempdir().unwrap();
-    let (code, _) = with_tools(tools.path(), || go(root, &config, false));
+    let (code, _) = with_tools(tools.path(), || drive(root, &config, false));
     assert_eq!(code, 1);
     assert_eq!(
         fs::read_to_string(root.join("env.txt")).unwrap(),
@@ -498,7 +498,7 @@ fn timed_out_session_is_logged_and_not_a_failed_command() {
         &agent("\"low\"", false, "TASK.md"),
     );
     write(root, "agent.sh", "sleep 5\n");
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(!output.contains("the agent command failed"));
     assert!(output.ends_with(
@@ -517,7 +517,7 @@ fn file_the_agent_wrote_through_the_shell_is_restored() {
     let config = project(root, "", &agent("\"low\"", false, "TASK.md"));
     write(root, "src/a.rs", "original\n");
     write(root, "agent.sh", "mkdir -p src\necho changed > src/a.rs\n");
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.contains("[det] restored after shell writes: src/a.rs\n"));
     assert_eq!(
@@ -537,7 +537,7 @@ fn failing_agent_command_refuses_with_its_last_output_lines() {
         &agent("\"low\"", false, "TASK.md"),
     );
     write(root, "agent.sh", "printf '1\\n2\\n3\\n4\\n5\\n'\nexit 1\n");
-    let (code, output) = go(root, &config, false);
+    let (code, output) = drive(root, &config, false);
     assert_eq!(code, 1);
     assert!(output.ends_with("[det] the agent command failed:\n4\n5\n"));
 }

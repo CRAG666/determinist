@@ -13,7 +13,7 @@ use det::verify::{Report, seed_code_in_copies, survivors_file};
 use serde_json::{Value, json};
 use tempfile::tempdir;
 
-const A: &str = "if a >= 1:\n";
+const SOURCE: &str = "if a >= 1:\n";
 const TWO: &str = "if a >= 1:\nif b >= 1:\n";
 const SURVIVOR_LINES: &str = "src/a.py:1 `>=` → `>`\nsrc/a.py:2 `>=` → `>`";
 
@@ -162,14 +162,14 @@ fn no_survivors_removes_the_survivors_file() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "grep -q \"if a >= 1\" src/a.py", "jobs = 2");
-    write(root, "src/a.py", A);
+    write(root, "src/a.py", SOURCE);
     write(root, "tests/t.py", "t\n");
     write(root, ".det/survivors.txt", "stale\n");
 
     let report = seed(root, &config, 2);
 
     assert!(report.survivors.is_empty());
-    assert_eq!(report.count, labels(A).len());
+    assert_eq!(report.count, labels(SOURCE).len());
     assert_eq!(report.timeouts, 0);
     assert!(!survivors_file(root).exists());
 }
@@ -250,7 +250,7 @@ fn mutate_with_every_bug_detected_returns_zero() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "grep -q \"if a >= 1\" src/a.py", "jobs = 2");
-    write(root, "src/a.py", A);
+    write(root, "src/a.py", SOURCE);
     write(root, "tests/t.py", "t\n");
 
     let output = command(root, &config, "mutate", None, false);
@@ -259,7 +259,7 @@ fn mutate_with_every_bug_detected_returns_zero() {
     assert!(
         output.stdout.contains(&format!(
             "[det] mutation: ok, {} bugs seeded in all the code, all detected",
-            labels(A).len()
+            labels(SOURCE).len()
         )),
         "{}",
         output.stdout

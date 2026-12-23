@@ -53,7 +53,7 @@ fn agent(efforts: &str, command: &str) -> String {
     format!("command = \"{command}\"\nefforts = [{efforts}]\nsandbox = false\ntask = \"TASK.md\"")
 }
 
-fn go(root: &Path, config: &Config) -> (i32, String) {
+fn drive(root: &Path, config: &Config) -> (i32, String) {
     let setup = Setup {
         root,
         config,
@@ -102,7 +102,7 @@ fn run_remembers_the_task_file_path() {
     );
     write(root, "TASK.md", "# Task\n");
     write(root, "tests/a.rs", "test\n");
-    go(root, &config);
+    drive(root, &config);
     assert_eq!(
         fs::read_to_string(root.join(".det/task")).unwrap(),
         "TASK.md\n"
@@ -126,7 +126,7 @@ fn run_refuses_contradictory_examples_before_any_session() {
     );
     write(root, "tests/a.rs", "test\n");
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
-    let (code, output) = go(root, &config);
+    let (code, output) = drive(root, &config);
     assert_eq!(code, 1);
     assert!(output.starts_with(
         "[det] the examples at lines 4 and 10 give different results for `echo hi`\n"
@@ -148,7 +148,7 @@ fn run_completes_without_a_session_when_behaviours_are_listed_and_nothing_fails(
     task(root, "# Task\n\n- B01: adds\n");
     write(root, "tests/a.rs", "fn b01_adds() {}\n");
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
-    let (code, output) = go(root, &config);
+    let (code, output) = drive(root, &config);
     assert_eq!(code, 0);
     assert!(output.ends_with("[det] complete: 0 sessions, 0 output tokens, $0.0000\n"));
     assert!(!root.join("efforts.log").exists());
@@ -168,7 +168,7 @@ fn run_without_behaviours_still_starts_a_session_when_nothing_fails() {
     task(root, "# Task\n\nNo behaviours here.\n");
     write(root, "tests/a.rs", "fn one() {}\n");
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
-    go(root, &config);
+    drive(root, &config);
     assert!(root.join("efforts.log").exists());
 }
 
@@ -187,7 +187,7 @@ fn run_gives_the_prompt_the_task_file_step_limit() {
     write(root, "tests/a.rs", "fn one() {}\n");
     write_state(root, &config, Phase::Green);
     write(root, "agent.sh", "printf '%s' \"$2\" > prompt.txt\n");
-    go(root, &config);
+    drive(root, &config);
     let prompt = fs::read_to_string(root.join("prompt.txt")).unwrap();
     assert!(prompt.contains("Change at most 400 lines of code in total"));
     assert!(!prompt.contains("Change at most 40 lines"));

@@ -44,7 +44,7 @@ fn agent(efforts: &str, extra: &str, sandbox: bool) -> String {
     )
 }
 
-fn go(root: &Path, config: &Config, task: Option<&str>) -> (i32, String) {
+fn drive(root: &Path, config: &Config, task: Option<&str>) -> (i32, String) {
     let setup = Setup {
         root,
         config,
@@ -101,7 +101,7 @@ fn task_argument_replaces_the_agent_task_file() {
     let config = project(root, "", &agent("\"low\"", "", false));
     write(root, "OTHER.md", "other\n");
     write(root, "agent.sh", "printf '%s' \"$2\" > prompt.txt\n");
-    let (code, _) = go(root, &config, Some("OTHER.md"));
+    let (code, _) = drive(root, &config, Some("OTHER.md"));
     assert_eq!(code, 1);
     let prompt = fs::read_to_string(root.join("prompt.txt")).unwrap();
     assert!(prompt.contains("OTHER.md"));
@@ -113,7 +113,7 @@ fn missing_task_argument_refuses_even_when_the_agent_task_exists() {
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "", &agent("\"low\"", "", false));
-    let (code, output) = go(root, &config, Some("missing.md"));
+    let (code, output) = drive(root, &config, Some("missing.md"));
     assert_eq!(code, 1);
     assert_eq!(output, "[det] there is no task file at missing.md\n");
 }
@@ -133,7 +133,7 @@ fn phase_efforts_replace_the_efforts_for_that_phase() {
         ),
     );
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
-    let (code, output) = go(root, &config, None);
+    let (code, output) = drive(root, &config, None);
     assert_eq!(code, 1);
     assert_eq!(
         fs::read_to_string(root.join("efforts.log")).unwrap(),
@@ -155,7 +155,7 @@ fn efforts_are_used_for_a_phase_without_its_own_list() {
         &agent("\"low\"", "phase_efforts = { green = [\"high\"] }\n", false),
     );
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
-    let (code, _) = go(root, &config, None);
+    let (code, _) = drive(root, &config, None);
     assert_eq!(code, 1);
     assert_eq!(
         fs::read_to_string(root.join("efforts.log")).unwrap(),
@@ -172,7 +172,7 @@ fn passing_red_tests_name_only_src_as_editable_in_green() {
     let config = project_with(root, checks, "", &agent("\"low\"", "", false));
     write(root, "tests/a.rs", "test\n");
     write(root, "agent.sh", "true\n");
-    let (code, output) = go(root, &config, None);
+    let (code, output) = drive(root, &config, None);
     assert_eq!(code, 1);
     assert!(output.contains("[det] phase: green – only src can be edited\n"));
 }
@@ -230,7 +230,7 @@ fn each_failed_round_gives_the_phase_its_whole_budget_back() {
         r#"{"phase":"red","budget":0,"allowance":2,"disputed":false,"tests_digest":"stale","spec_digest":null,"dispute":null,"disputed_digest":null,"approved":[]}"#,
     );
     write(root, "agent.sh", "true\n");
-    let (code, _) = go(root, &config, None);
+    let (code, _) = drive(root, &config, None);
     assert_eq!(code, 1);
     let state: Value =
         serde_json::from_str(&fs::read_to_string(root.join(".det/state.json")).unwrap()).unwrap();

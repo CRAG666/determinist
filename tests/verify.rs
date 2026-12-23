@@ -10,7 +10,7 @@ use det::verify::{
 };
 use tempfile::tempdir;
 
-const A: &str = "if a >= 1:\n";
+const SOURCE: &str = "if a >= 1:\n";
 const TWO: &str = "if a >= 1:\nif b >= 1:\n";
 const FAST: &str = "mutant_timeout_floor = 1\nmutant_timeout_factor = 10\ncheck_seconds = 60\n";
 
@@ -41,7 +41,7 @@ fn text(root: &Path, rel: &str) -> String {
     fs::read_to_string(root.join(rel)).unwrap()
 }
 
-fn s(text: &str) -> String {
+fn owned(text: &str) -> String {
     text.to_string()
 }
 
@@ -67,7 +67,7 @@ fn seed(root: &Path, config: &Config, everything: bool, seconds: f64) -> Seeding
 
 fn seeding(survivor: Option<&str>, count: usize, timeouts: usize, scope: &'static str) -> Seeding {
     Seeding {
-        survivor: survivor.map(s),
+        survivor: survivor.map(owned),
         count,
         timeouts,
         scope,
@@ -75,7 +75,7 @@ fn seeding(survivor: Option<&str>, count: usize, timeouts: usize, scope: &'stati
 }
 
 fn recorded(root: &Path) -> Config {
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let config = code(root, "true");
     record_verified(root, &config).unwrap();
@@ -89,10 +89,10 @@ fn globs_copies_the_four_lists() {
     assert_eq!(
         globs(&config),
         Globs {
-            spec: vec![s("spec/*")],
-            tests: vec![s("tests/**/*.py")],
-            src: vec![s("src/**/*.py")],
-            free: vec![s("docs/*")],
+            spec: vec![owned("spec/*")],
+            tests: vec![owned("tests/**/*.py")],
+            src: vec![owned("src/**/*.py")],
+            free: vec![owned("docs/*")],
         }
     );
 }
@@ -102,12 +102,12 @@ fn record_verified_copies_src_and_tests_only() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     put(root, "spec/Det.tla", "x\n");
     put(root, "docs/x.md", "d\n");
     record_verified(root, &config).unwrap();
-    assert_eq!(text(root, ".det/verified/src/a.py"), A);
+    assert_eq!(text(root, ".det/verified/src/a.py"), SOURCE);
     assert_eq!(text(root, ".det/verified/tests/t.py"), "t\n");
     assert!(!root.join(".det/verified/spec/Det.tla").exists());
     assert!(!root.join(".det/verified/docs/x.md").exists());
@@ -118,7 +118,7 @@ fn record_verified_replaces_the_old_copy() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     record_verified(root, &config).unwrap();
     fs::remove_file(root.join("src/a.py")).unwrap();
     put(root, "src/b.py", "b\n");
@@ -132,10 +132,10 @@ fn record_green_start_copies_src_only() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     record_green_start(root, &config).unwrap();
-    assert_eq!(text(root, ".det/green_start/src/a.py"), A);
+    assert_eq!(text(root, ".det/green_start/src/a.py"), SOURCE);
     assert!(!root.join(".det/green_start/tests/t.py").exists());
 }
 
@@ -201,7 +201,7 @@ fn tests_changed_when_nothing_is_recorded() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert!(tests_changed(root, &config));
 }
@@ -315,7 +315,7 @@ fn seed_code_without_a_recording_uses_all_the_code_and_stops_at_a_survivor() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed_code(root, &config, false, 0.2).unwrap(),
@@ -328,7 +328,7 @@ fn seed_code_detects_every_mutant_when_the_test_catches_them() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "grep -q \"if a >= 1\" src/a.py");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -390,7 +390,7 @@ fn seed_code_skips_the_test_check_without_test_files() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "false");
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     assert_eq!(
         seed(root, &config, false, 0.2),
         seeding(Some("src/a.py:1 `>=` → `>`"), 1, 0, "all the code")
@@ -407,7 +407,7 @@ fn seed_code_conformance_without_a_graph_detects_every_mutant() {
         &checks("false", "true", "false", "conformance = 'true'\n"),
         FAST,
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -425,7 +425,7 @@ fn seed_code_types_check_detects_every_mutant() {
         &checks("false", "true", "'grep -q \"if a >= 1\" src/a.py'", ""),
         FAST,
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -448,7 +448,7 @@ fn seed_code_extra_check_detects_every_mutant() {
         ),
         FAST,
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -466,7 +466,7 @@ fn seed_code_stops_at_the_first_failing_check() {
         &checks("false", "false", "false", "lint = 'touch lint_ran'\n"),
         FAST,
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -483,7 +483,7 @@ fn seed_code_retries_a_slow_mutant_with_a_longer_limit() {
         root,
         "if grep -q \"a > 1\" src/a.py; then sleep 3; fi; exit 1",
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
@@ -506,7 +506,7 @@ fn seed_code_counts_a_mutant_that_times_out_twice_as_detected_and_a_timeout() {
         ),
         "mutant_timeout_floor = 1\nmutant_timeout_factor = 2\ncheck_seconds = 60\n",
     );
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.5),

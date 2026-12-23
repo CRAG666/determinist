@@ -1,11 +1,11 @@
 use det::graph::{Graph, conformance, read};
 use std::collections::{BTreeMap, BTreeSet};
 
-fn st(value: i64) -> String {
+fn state(value: i64) -> String {
     format!(r#"{{"x":{value}}}"#)
 }
 
-fn xy(x_value: i64, y_value: i64) -> String {
+fn pair(x_value: i64, y_value: i64) -> String {
     format!(r#"{{"x":{x_value},"y":{y_value}}}"#)
 }
 
@@ -31,7 +31,7 @@ fn init(state: &str) -> String {
     format!(r#"{{"init": {state}}}"#)
 }
 
-fn go(from: &str, action: &str, to: &str) -> String {
+fn step(from: &str, action: &str, to: &str) -> String {
     format!(r#"{{"from": {from}, "action": "{action}", "to": {to}}}"#)
 }
 
@@ -50,13 +50,13 @@ fn filled_node_is_initial() {
 3 [label="/\\ x = 0",style = filled]
 -4 [label="/\\ x = 1"]
 }"#;
-    assert_eq!(read(dot).unwrap(), graph(vec![st(0)], vec![]));
+    assert_eq!(read(dot).unwrap(), graph(vec![state(0)], vec![]));
 }
 
 #[test]
 fn multi_line_label_joins_conjuncts() {
     let dot = r#"1 [label="/\\ x = 0\n/\\ y = 1",style = filled]"#;
-    assert_eq!(read(dot).unwrap().initial, BTreeSet::from([xy(0, 1)]));
+    assert_eq!(read(dot).unwrap().initial, BTreeSet::from([pair(0, 1)]));
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn edge_label_is_action() {
 2 [label="/\\ x = 1"]"#;
     assert_eq!(
         read(dot).unwrap(),
-        graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])])
+        graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])])
     );
 }
 
@@ -101,7 +101,7 @@ fn negative_identifiers() {
 -5 -> -7 [label="Inc"];"#;
     assert_eq!(
         read(dot).unwrap(),
-        graph(vec![st(0)], vec![(st(0), "Inc", vec![])])
+        graph(vec![state(0)], vec![(state(0), "Inc", vec![])])
     );
 }
 
@@ -112,7 +112,7 @@ fn whitespace_removed_from_action() {
  b ) "];"#;
     assert_eq!(
         read(dot).unwrap(),
-        graph(vec![st(0)], vec![(st(0), "Go(a,b)", vec![])])
+        graph(vec![state(0)], vec![(state(0), "Go(a,b)", vec![])])
     );
 }
 
@@ -140,8 +140,11 @@ fn several_targets_for_one_step() {
 #[test]
 fn states_counts_distinct_states() {
     let state_graph = graph(
-        vec![st(0), st(3)],
-        vec![(st(0), "a", vec![st(1)]), (st(1), "b", vec![st(0), st(2)])],
+        vec![state(0), state(3)],
+        vec![
+            (state(0), "a", vec![state(1)]),
+            (state(1), "b", vec![state(0), state(2)]),
+        ],
     );
     assert_eq!(state_graph.states(), 4);
 }
@@ -155,12 +158,12 @@ fn states_of_empty_graph() {
 
 #[test]
 fn non_brace_lines_are_ignored() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
     let lines = vec![
         "TLC 2.19".into(),
         "".into(),
-        init(&st(0)),
-        go(&st(0), "Inc", &st(1)),
+        init(&state(0)),
+        step(&state(0), "Inc", &state(1)),
     ];
     assert_eq!(run(&state_graph, &lines), Ok(2));
 }
@@ -168,38 +171,44 @@ fn non_brace_lines_are_ignored() {
 #[test]
 fn counts_distinct_visited_states() {
     let state_graph = graph(
-        vec![st(0)],
-        vec![(st(0), "Inc", vec![st(1)]), (st(1), "Inc", vec![st(0)])],
+        vec![state(0)],
+        vec![
+            (state(0), "Inc", vec![state(1)]),
+            (state(1), "Inc", vec![state(0)]),
+        ],
     );
     let lines = vec![
-        init(&st(0)),
-        go(&st(0), "Inc", &st(1)),
-        go(&st(1), "Inc", &st(0)),
-        go(&st(0), "Inc", &st(1)),
+        init(&state(0)),
+        step(&state(0), "Inc", &state(1)),
+        step(&state(1), "Inc", &state(0)),
+        step(&state(0), "Inc", &state(1)),
     ];
     assert_eq!(run(&state_graph, &lines), Ok(2));
 }
 
 #[test]
 fn target_only_state_is_visited() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let lines = vec![init(&st(0)), go(&st(0), "Inc", &st(1))];
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let lines = vec![init(&state(0)), step(&state(0), "Inc", &state(1))];
     assert_eq!(run(&state_graph, &lines), Ok(2));
 }
 
 #[test]
 fn states_and_action_are_canonical() {
-    let state_graph = graph(vec![xy(0, 1)], vec![(xy(0, 1), "Inc()", vec![xy(1, 1)])]);
+    let state_graph = graph(
+        vec![pair(0, 1)],
+        vec![(pair(0, 1), "Inc()", vec![pair(1, 1)])],
+    );
     let lines = vec![
         init(r#"{"y": 1, "x": 0}"#),
-        go(r#"{"y": 1, "x": 0}"#, "Inc ( )", r#"{"x": 1,"y": 1}"#),
+        step(r#"{"y": 1, "x": 0}"#, "Inc ( )", r#"{"x": 1,"y": 1}"#),
     ];
     assert_eq!(run(&state_graph, &lines), Ok(2));
 }
 
 #[test]
 fn invalid_json_is_an_error() {
-    let state_graph = graph(vec![st(0)], vec![]);
+    let state_graph = graph(vec![state(0)], vec![]);
     let line = r#"{"init": "#.to_string();
     assert_eq!(
         run(&state_graph, std::slice::from_ref(&line)),
@@ -209,7 +218,7 @@ fn invalid_json_is_an_error() {
 
 #[test]
 fn invalid_line_cut_to_200_characters() {
-    let state_graph = graph(vec![st(0)], vec![]);
+    let state_graph = graph(vec![state(0)], vec![]);
     let line = format!("{{{}", "x".repeat(249));
     let cut = &line[..200];
     assert_eq!(
@@ -220,8 +229,8 @@ fn invalid_line_cut_to_200_characters() {
 
 #[test]
 fn record_missing_a_field_is_an_error() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let line = format!(r#"{{"from": {}, "to": {}}}"#, st(0), st(1));
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let line = format!(r#"{{"from": {}, "to": {}}}"#, state(0), state(1));
     assert_eq!(
         run(&state_graph, std::slice::from_ref(&line)),
         Err(format!("{INVALID}{line}"))
@@ -230,73 +239,76 @@ fn record_missing_a_field_is_an_error() {
 
 #[test]
 fn init_must_be_initial() {
-    let state_graph = graph(vec![st(2), st(0)], vec![]);
-    let lines = vec![init(&st(1))];
+    let state_graph = graph(vec![state(2), state(0)], vec![]);
+    let lines = vec![init(&state(1))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code starts in {}; the spec starts in {}",
-            st(1),
-            st(0)
+            state(1),
+            state(0)
         ))
     );
 }
 
 #[test]
 fn forbidden_action_in_source_state() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let lines = vec![init(&st(0)), go(&st(0), "Dec", &st(1))];
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let lines = vec![init(&state(0)), step(&state(0), "Dec", &state(1))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code accepts Dec in state {}; the spec forbids it",
-            st(0)
+            state(0)
         ))
     );
 }
 
 #[test]
 fn allowed_action_from_wrong_state_is_forbidden() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
     let lines = vec![
-        init(&st(0)),
-        go(&st(0), "Inc", &st(1)),
-        go(&st(1), "Inc", &st(0)),
+        init(&state(0)),
+        step(&state(0), "Inc", &state(1)),
+        step(&state(1), "Inc", &state(0)),
     ];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code accepts Inc in state {}; the spec forbids it",
-            st(1)
+            state(1)
         ))
     );
 }
 
 #[test]
 fn target_must_be_allowed() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(2), st(1)])]);
-    let lines = vec![init(&st(0)), go(&st(0), "Inc", &st(3))];
+    let state_graph = graph(
+        vec![state(0)],
+        vec![(state(0), "Inc", vec![state(2), state(1)])],
+    );
+    let lines = vec![init(&state(0)), step(&state(0), "Inc", &state(3))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "after Inc in state {} the code reaches {}; the spec says {}",
-            st(0),
-            st(3),
-            st(1)
+            state(0),
+            state(3),
+            state(1)
         ))
     );
 }
 
 #[test]
 fn first_difference_wins() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let lines = vec![init(&st(5)), go(&st(0), "Dec", &st(1))];
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let lines = vec![init(&state(5)), step(&state(0), "Dec", &state(1))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code starts in {}; the spec starts in {}",
-            st(5),
-            st(0)
+            state(5),
+            state(0)
         ))
     );
 }
@@ -305,7 +317,7 @@ fn first_difference_wins() {
 
 #[test]
 fn no_states_printed() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
     assert_eq!(
         run(&state_graph, &[]),
         Err("the conformance command printed no states".to_string())
@@ -319,15 +331,18 @@ fn no_states_printed() {
 #[test]
 fn untaken_step_from_visited_state_is_reported() {
     let state_graph = graph(
-        vec![st(0)],
-        vec![(st(0), "Dec", vec![st(1)]), (st(0), "Inc", vec![st(1)])],
+        vec![state(0)],
+        vec![
+            (state(0), "Dec", vec![state(1)]),
+            (state(0), "Inc", vec![state(1)]),
+        ],
     );
-    let lines = vec![init(&st(0))];
+    let lines = vec![init(&state(0))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the spec allows Dec in state {}; the code rejects it",
-            st(0)
+            state(0)
         ))
     );
 }
@@ -335,10 +350,13 @@ fn untaken_step_from_visited_state_is_reported() {
 #[test]
 fn unvisited_source_is_not_reported() {
     let state_graph = graph(
-        vec![st(0)],
-        vec![(st(0), "Inc", vec![st(1)]), (st(5), "Go", vec![st(6)])],
+        vec![state(0)],
+        vec![
+            (state(0), "Inc", vec![state(1)]),
+            (state(5), "Go", vec![state(6)]),
+        ],
     );
-    let lines = vec![init(&st(0)), go(&st(0), "Inc", &st(1))];
+    let lines = vec![init(&state(0)), step(&state(0), "Inc", &state(1))];
     assert_eq!(run(&state_graph, &lines), Ok(2));
 }
 
@@ -346,28 +364,28 @@ fn unvisited_source_is_not_reported() {
 
 #[test]
 fn state_of_300_characters_is_not_cut() {
-    let state_graph = graph(vec![st(0)], vec![]);
+    let state_graph = graph(vec![state(0)], vec![]);
     let lines = vec![init(&of_len(300))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code starts in {}; the spec starts in {}",
             of_len(300),
-            st(0)
+            state(0)
         ))
     );
 }
 
 #[test]
 fn long_code_state_is_cut() {
-    let state_graph = graph(vec![st(0)], vec![]);
+    let state_graph = graph(vec![state(0)], vec![]);
     let lines = vec![init(&of_len(301))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code starts in {}; the spec starts in {}",
             cut300(&of_len(301)),
-            st(0)
+            state(0)
         ))
     );
 }
@@ -375,12 +393,12 @@ fn long_code_state_is_cut() {
 #[test]
 fn long_spec_state_is_cut() {
     let state_graph = graph(vec![of_len(301)], vec![]);
-    let lines = vec![init(&st(0))];
+    let lines = vec![init(&state(0))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "the code starts in {}; the spec starts in {}",
-            st(0),
+            state(0),
             cut300(&of_len(301))
         ))
     );
@@ -388,8 +406,8 @@ fn long_spec_state_is_cut() {
 
 #[test]
 fn long_state_in_forbidden_message_is_cut() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let lines = vec![init(&st(0)), go(&of_len(301), "Inc", &st(1))];
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let lines = vec![init(&state(0)), step(&of_len(301), "Inc", &state(1))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
@@ -401,15 +419,15 @@ fn long_state_in_forbidden_message_is_cut() {
 
 #[test]
 fn long_state_in_target_message_is_cut() {
-    let state_graph = graph(vec![st(0)], vec![(st(0), "Inc", vec![st(1)])]);
-    let lines = vec![init(&st(0)), go(&st(0), "Inc", &of_len(301))];
+    let state_graph = graph(vec![state(0)], vec![(state(0), "Inc", vec![state(1)])]);
+    let lines = vec![init(&state(0)), step(&state(0), "Inc", &of_len(301))];
     assert_eq!(
         run(&state_graph, &lines),
         Err(format!(
             "after Inc in state {} the code reaches {}; the spec says {}",
-            st(0),
+            state(0),
             cut300(&of_len(301)),
-            st(1)
+            state(1)
         ))
     );
 }

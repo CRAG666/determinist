@@ -51,7 +51,7 @@ fn run(
         "trust" => trust(root, config, orchestrated),
         "task" => task(root, config, argument),
         "spent" => spent(root, config, argument),
-        "cost" => Ok(ok(cost::line(&cost::totals(root)))),
+        "cost" => Ok(printed(cost::line(&cost::totals(root)))),
         other => Ok(refusal(&format!("unknown command: {other}"))),
     }
 }
@@ -64,7 +64,7 @@ fn refusal(message: &str) -> Output {
     }
 }
 
-fn ok(text: String) -> Output {
+fn printed(text: String) -> Output {
     Output {
         code: 0,
         stdout: format!("{text}\n"),
@@ -100,7 +100,7 @@ fn status(root: &Path, config: &Config) -> io::Result<Output> {
     let used = attempts_used(record.state, gates::limits(config));
     let limit = config.limits.attempts;
     let step = taskfile::step_limit(root, config);
-    Ok(ok(format!(
+    Ok(printed(format!(
         "{} – attempts {used}/{limit} – changed lines in green {lines}/{step}",
         phase_text(phase)
     )))
@@ -187,7 +187,7 @@ fn spec(root: &Path, config: &Config) -> io::Result<Output> {
         return Ok(refusal("the spec can only be reopened from the red phase"));
     }
     match gates::apply(root, config, Event::SpecReopened, None)? {
-        Some(record) => Ok(ok(phase_text(record.state.phase))),
+        Some(record) => Ok(printed(phase_text(record.state.phase))),
         None => Ok(refusal(
             "a disputed test must be corrected before the spec is reopened",
         )),
@@ -207,7 +207,7 @@ fn dispute(root: &Path, config: &Config, reason: &str) -> io::Result<Output> {
     }
     store::log(root, phase, json!({"dispute": reason}))?;
     let after = gates::apply(root, config, Event::TestDisputed, Some(reason))?.unwrap_or(record);
-    Ok(ok(phase_text(after.state.phase)))
+    Ok(printed(phase_text(after.state.phase)))
 }
 
 fn hypothesis(root: &Path, config: &Config, cause: &str) -> io::Result<Output> {
@@ -219,8 +219,8 @@ fn hypothesis(root: &Path, config: &Config, cause: &str) -> io::Result<Output> {
     }
     store::log(root, record.state.phase, json!({"hypothesis": cause}))?;
     gates::apply(root, config, Event::Hypothesis, None)?;
-    Ok(ok(
-        "[det] hypothesis recorded, attempt budget reset".to_string()
+    Ok(printed(
+        "[det] hypothesis recorded, attempt budget reset".to_string(),
     ))
 }
 
@@ -256,7 +256,7 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
             } else {
                 format!(" ({} by timeout)", seeding.timeouts)
             };
-            Ok(ok(format!(
+            Ok(printed(format!(
                 "[det] mutation: ok, {} bugs seeded in {}, all detected{timeouts}",
                 seeding.count, seeding.scope
             )))
@@ -268,11 +268,14 @@ fn task(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
     let words: Vec<&str> = argument.split_whitespace().collect();
     match words.as_slice() {
         ["start", name] => match worktasks::start(root, name) {
-            Ok(path) => Ok(ok(format!("[det] task {name}: work in {}", path.display()))),
+            Ok(path) => Ok(printed(format!(
+                "[det] task {name}: work in {}",
+                path.display()
+            ))),
             Err(message) => Ok(refusal(&message)),
         },
         ["accept", name] => match worktasks::accept(root, config, name) {
-            Ok(()) => Ok(ok(format!("[det] task {name}: accepted"))),
+            Ok(()) => Ok(printed(format!("[det] task {name}: accepted"))),
             Err(message) => Ok(refusal(&message)),
         },
         _ => Ok(refusal("usage: det task start NAME | det task accept NAME")),
@@ -292,7 +295,7 @@ fn spent(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
     let note = parts.next().unwrap_or_default();
     let phase = current(root, config)?.state.phase;
     cost::spent(root, phase, tokens, usd, note)?;
-    Ok(ok(cost::line(&cost::totals(root))))
+    Ok(printed(cost::line(&cost::totals(root))))
 }
 
 fn trust(root: &Path, config: &Config, orchestrated: bool) -> io::Result<Output> {
@@ -300,7 +303,7 @@ fn trust(root: &Path, config: &Config, orchestrated: bool) -> io::Result<Output>
         return Ok(refusal("only a person takes code as verified"));
     }
     verify::record_verified(root, config)?;
-    Ok(ok(
+    Ok(printed(
         "[det] the current code and tests are taken as verified: from now on bugs are seeded only in the lines that change".to_string(),
     ))
 }

@@ -4,7 +4,7 @@ use std::fmt::Debug;
 
 const BASE: &str = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\n";
 
-fn ok(text: &str) -> Config {
+fn parsed(text: &str) -> Config {
     parse(text).unwrap_or_else(|error| panic!("expected Ok, got Err({error})"))
 }
 
@@ -37,7 +37,7 @@ fn structs_derive_clone_debug_partial_eq() {
 
 #[test]
 fn minimal_file_gives_defaults() {
-    let config = ok(BASE);
+    let config = parsed(BASE);
     assert!(config.spec.is_empty());
     assert!(config.tests.is_empty());
     assert!(config.src.is_empty());
@@ -55,7 +55,7 @@ fn minimal_file_gives_defaults() {
 
 #[test]
 fn limits_defaults() {
-    let limits = ok(BASE).limits;
+    let limits = parsed(BASE).limits;
     assert_eq!(limits.attempts, 3);
     assert_eq!(limits.step_lines, 80);
     assert_eq!(limits.output_lines, 30);
@@ -69,7 +69,7 @@ fn limits_defaults() {
 #[test]
 fn limits_override_keeps_other_defaults() {
     let text = format!("{BASE}[limits]\nattempts = 5\ndisputes = 0\n");
-    let limits = ok(&text).limits;
+    let limits = parsed(&text).limits;
     assert_eq!(limits.attempts, 5);
     assert_eq!(limits.disputes, 0);
     assert_eq!(limits.step_lines, 80);
@@ -84,7 +84,7 @@ fn every_limit_key_is_read() {
          session_seconds = 7\ndisputes = 8\n"
     );
     assert_eq!(
-        ok(&text).limits,
+        parsed(&text).limits,
         Limits {
             attempts: 1,
             step_lines: 2,
@@ -104,7 +104,7 @@ fn glob_lists_and_fix_are_read() {
         "spec = [\"spec/*\"]\ntests = [\"tests/**/*.rs\", \"t2.rs\"]\n\
          src = [\"src/**/*.rs\"]\nfree = [\"docs/**\"]\nfix = \"cargo fmt\"\n{BASE}"
     );
-    let config = ok(&text);
+    let config = parsed(&text);
     assert_eq!(config.spec, strings(&["spec/*"]));
     assert_eq!(config.tests, strings(&["tests/**/*.rs", "t2.rs"]));
     assert_eq!(config.src, strings(&["src/**/*.rs"]));
@@ -114,13 +114,13 @@ fn glob_lists_and_fix_are_read() {
 
 #[test]
 fn mutation_text_and_syntax() {
-    assert!(!ok(&format!("mutation = \"text\"\n{BASE}")).syntax_mutation);
-    assert!(ok(&format!("mutation = \"syntax\"\n{BASE}")).syntax_mutation);
+    assert!(!parsed(&format!("mutation = \"text\"\n{BASE}")).syntax_mutation);
+    assert!(parsed(&format!("mutation = \"syntax\"\n{BASE}")).syntax_mutation);
 }
 
 #[test]
 fn offline_true_is_read() {
-    assert!(ok(&format!("offline = true\n{BASE}")).offline);
+    assert!(parsed(&format!("offline = true\n{BASE}")).offline);
 }
 
 #[test]
@@ -128,7 +128,7 @@ fn checks_keep_file_order() {
     let text = "[check]\nvectors = \"v\"\ntypes = \"ty\"\ntest = \"t\"\n\
                 spec = \"s\"\nconformance = \"c\"\n";
     assert_eq!(
-        ok(text).checks,
+        parsed(text).checks,
         pairs(&[
             ("vectors", "v"),
             ("types", "ty"),
@@ -142,14 +142,14 @@ fn checks_keep_file_order() {
 #[test]
 fn types_false_leaves_types_out() {
     let text = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = false\n";
-    let config = ok(text);
+    let config = parsed(text);
     assert_eq!(config.checks, pairs(&[("spec", "s"), ("test", "t")]));
     assert_eq!(config.check("types"), None);
 }
 
 #[test]
 fn types_command_is_a_check() {
-    let config = ok(BASE);
+    let config = parsed(BASE);
     assert_eq!(config.check("types"), Some("ty"));
     assert_eq!(config.check("spec"), Some("s"));
     assert_eq!(config.check("missing"), None);
@@ -159,7 +159,7 @@ fn types_command_is_a_check() {
 fn non_string_check_entries_are_skipped() {
     let text = "[check]\nspec = \"s\"\ntest = \"t\"\ntypes = \"ty\"\nflag = true\n";
     assert_eq!(
-        ok(text).checks,
+        parsed(text).checks,
         pairs(&[("spec", "s"), ("test", "t"), ("types", "ty")])
     );
 }
@@ -168,12 +168,12 @@ fn non_string_check_entries_are_skipped() {
 fn extra_checks_are_the_other_names_in_file_order() {
     let text = "[check]\nvectors = \"v\"\nspec = \"s\"\nstatic = \"st\"\n\
                 test = \"t\"\nzeta = \"z\"\ntypes = \"ty\"\nconformance = \"c\"\n";
-    assert_eq!(ok(text).extra_checks(), vec!["vectors", "zeta"]);
+    assert_eq!(parsed(text).extra_checks(), vec!["vectors", "zeta"]);
 }
 
 #[test]
 fn extra_checks_empty_for_base() {
-    assert!(ok(BASE).extra_checks().is_empty());
+    assert!(parsed(BASE).extra_checks().is_empty());
 }
 
 #[test]
@@ -182,7 +182,7 @@ fn versions_keep_file_order() {
         "{BASE}[versions]\n\"zeta --version\" = \"zeta 1\"\n\"alpha --version\" = \"alpha 2\"\n"
     );
     assert_eq!(
-        ok(&text).versions,
+        parsed(&text).versions,
         pairs(&[("zeta --version", "zeta 1"), ("alpha --version", "alpha 2")])
     );
 }
@@ -192,7 +192,7 @@ fn agent_defaults() {
     let text = format!(
         "{BASE}[agent]\ncommand = \"claude -p {{prompt}}\"\nefforts = [\"low\", \"high\"]\n"
     );
-    let agent = ok(&text).agent.expect("agent present");
+    let agent = parsed(&text).agent.expect("agent present");
     assert_eq!(agent.command, "claude -p {prompt}");
     assert_eq!(agent.efforts, strings(&["low", "high"]));
     assert_eq!(agent.phase_efforts, BTreeMap::new());
@@ -206,7 +206,7 @@ fn agent_values_are_read() {
         "{BASE}[agent]\ncommand = \"run {{prompt}}\"\nefforts = [\"low\"]\n\
          sandbox = false\ntask = \"X.md\"\n\n[agent.phase_efforts]\nred = [\"medium\", \"high\"]\n"
     );
-    let agent = ok(&text).agent.expect("agent present");
+    let agent = parsed(&text).agent.expect("agent present");
     assert!(!agent.sandbox);
     assert_eq!(agent.task, "X.md");
     let mut want = BTreeMap::new();
@@ -217,7 +217,7 @@ fn agent_values_are_read() {
 #[test]
 fn unknown_keys_are_ignored() {
     let text = format!("unknown = 1\n{BASE}");
-    assert_eq!(ok(&text).checks.len(), 3);
+    assert_eq!(parsed(&text).checks.len(), 3);
 }
 
 #[test]

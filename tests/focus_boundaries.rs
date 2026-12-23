@@ -5,7 +5,7 @@ use det::config::parse;
 use det::verify::{Seeding, seed_code};
 use tempfile::tempdir;
 
-const A: &str = "if a >= 1:\n";
+const SOURCE: &str = "if a >= 1:\n";
 const SURVIVOR: &str = "src/a.py:1 `>=` → `>`";
 
 fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
@@ -36,7 +36,7 @@ const SLOW_UNLESS_FIXED: &str = "if grep -q \"if a >= 1\" src/a.py; then true; e
 fn a_focus_that_runs_out_of_time_on_the_seeded_code_does_not_detect_the_bug() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let test = "echo full >> calls.txt && true";
     let seeding = seed(root, SLOW_UNLESS_FIXED, test);
@@ -50,7 +50,7 @@ fn a_focus_that_runs_out_of_time_on_the_seeded_code_does_not_detect_the_bug() {
 fn a_focus_that_runs_out_of_time_on_the_unchanged_project_is_not_used_for_its_file() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = "echo focus >> calls.txt && sleep 30";
     let test = "echo full >> calls.txt && true";

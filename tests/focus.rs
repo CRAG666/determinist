@@ -6,7 +6,7 @@ use det::verify::{Seeding, focus_command, remember, remembered, seed_code, verdi
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
-const A: &str = "if a >= 1:\n";
+const SOURCE: &str = "if a >= 1:\n";
 const GREP_A: &str = "grep -q \"if a >= 1\" src/a.py";
 
 fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
@@ -102,13 +102,13 @@ fn focus_command_is_none_without_focus() {
 #[test]
 fn verdict_key_is_none_without_focus() {
     let dir = tempdir().unwrap();
-    assert_eq!(key(dir.path(), &config(None, "true"), A), None);
+    assert_eq!(key(dir.path(), &config(None, "true"), SOURCE), None);
 }
 
 #[test]
 fn verdict_key_is_64_lowercase_hex_digits() {
     let dir = tempdir().unwrap();
-    let key = key(dir.path(), &config(Some("run {stem}"), "true"), A).unwrap();
+    let key = key(dir.path(), &config(Some("run {stem}"), "true"), SOURCE).unwrap();
     assert_eq!(key.len(), 64);
     assert!(
         key.chars()
@@ -123,7 +123,7 @@ fn verdict_key_is_the_sha256_of_its_parts_each_ending_in_a_zero_byte() {
     put(root, "tests/a.py", "t\n");
     let expected = hex(b"run a\0if a >= 1:\n\0tests/a.py\0t\n\0");
     assert_eq!(
-        key(root, &config(Some("run {stem}"), "true"), A),
+        key(root, &config(Some("run {stem}"), "true"), SOURCE),
         Some(expected)
     );
 }
@@ -132,14 +132,17 @@ fn verdict_key_is_the_sha256_of_its_parts_each_ending_in_a_zero_byte() {
 fn verdict_key_is_the_same_when_nothing_changed() {
     let dir = tempdir().unwrap();
     let config = config(Some("run {stem}"), "true");
-    assert_eq!(key(dir.path(), &config, A), key(dir.path(), &config, A));
+    assert_eq!(
+        key(dir.path(), &config, SOURCE),
+        key(dir.path(), &config, SOURCE)
+    );
 }
 
 #[test]
 fn verdict_key_changes_with_the_focused_command() {
     let dir = tempdir().unwrap();
-    let run = key(dir.path(), &config(Some("run {stem}"), "true"), A);
-    let walk = key(dir.path(), &config(Some("walk {stem}"), "true"), A);
+    let run = key(dir.path(), &config(Some("run {stem}"), "true"), SOURCE);
+    let walk = key(dir.path(), &config(Some("walk {stem}"), "true"), SOURCE);
     assert_ne!(run, walk);
 }
 
@@ -147,8 +150,8 @@ fn verdict_key_changes_with_the_focused_command() {
 fn verdict_key_changes_with_the_source_stem_in_the_command() {
     let dir = tempdir().unwrap();
     let config = config(Some("run {stem}"), "true");
-    let key_a = verdict_key(dir.path(), &config, Path::new("src/a.py"), A);
-    let key_b = verdict_key(dir.path(), &config, Path::new("src/b.py"), A);
+    let key_a = verdict_key(dir.path(), &config, Path::new("src/a.py"), SOURCE);
+    let key_b = verdict_key(dir.path(), &config, Path::new("src/b.py"), SOURCE);
     assert_ne!(key_a, key_b);
 }
 
@@ -157,7 +160,7 @@ fn verdict_key_changes_with_the_seeded_text() {
     let dir = tempdir().unwrap();
     let config = config(Some("run {stem}"), "true");
     assert_ne!(
-        key(dir.path(), &config, A),
+        key(dir.path(), &config, SOURCE),
         key(dir.path(), &config, "if a > 1:\n")
     );
 }
@@ -169,9 +172,9 @@ fn verdict_key_changes_with_bytes_of_a_test_file_that_belongs_to_the_source() {
         let root = dir.path();
         let config = config(Some("run {stem}"), "true");
         let path = put(root, rel, "one\n");
-        let before = key(root, &config, A);
+        let before = key(root, &config, SOURCE);
         fs::write(&path, "two\n").unwrap();
-        assert_ne!(before, key(root, &config, A), "{rel} should belong");
+        assert_ne!(before, key(root, &config, SOURCE), "{rel} should belong");
     }
 }
 
@@ -182,9 +185,13 @@ fn verdict_key_ignores_test_files_that_do_not_belong_to_the_source() {
         let root = dir.path();
         let config = config(Some("run {stem}"), "true");
         let path = put(root, rel, "one\n");
-        let before = key(root, &config, A);
+        let before = key(root, &config, SOURCE);
         fs::write(&path, "two\n").unwrap();
-        assert_eq!(before, key(root, &config, A), "{rel} should not belong");
+        assert_eq!(
+            before,
+            key(root, &config, SOURCE),
+            "{rel} should not belong"
+        );
     }
 }
 
@@ -194,10 +201,10 @@ fn verdict_key_uses_the_test_file_path_relative_to_the_root() {
     let root = dir.path();
     let config = config(Some("run {stem}"), "true");
     let path = put(root, "tests/one/a.py", "t\n");
-    let before = key(root, &config, A);
+    let before = key(root, &config, SOURCE);
     fs::remove_file(path).unwrap();
     put(root, "tests/two/a.py", "t\n");
-    assert_ne!(before, key(root, &config, A));
+    assert_ne!(before, key(root, &config, SOURCE));
 }
 
 #[test]
@@ -210,8 +217,8 @@ fn verdict_key_does_not_depend_on_the_order_files_were_made() {
     put(second.path(), "tests/a_b.py", "1\n");
     let config = config(Some("run {stem}"), "true");
     assert_eq!(
-        key(first.path(), &config, A),
-        key(second.path(), &config, A)
+        key(first.path(), &config, SOURCE),
+        key(second.path(), &config, SOURCE)
     );
 }
 
@@ -252,7 +259,7 @@ fn remember_keeps_the_keys_sorted_without_repeats() {
 fn a_focus_that_detects_the_bug_stops_the_full_test_check_for_it() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = format!("echo focus >> calls.txt && {GREP_A}");
     let test = "echo full >> calls.txt && true";
@@ -266,7 +273,7 @@ fn a_focus_that_detects_the_bug_stops_the_full_test_check_for_it() {
 fn a_remembered_bug_is_detected_again_with_nothing_run() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = format!("echo focus >> calls.txt && {GREP_A}");
     let test = "echo full >> calls.txt && true";
@@ -281,7 +288,7 @@ fn a_remembered_bug_is_detected_again_with_nothing_run() {
 fn a_bug_the_focus_misses_is_detected_by_the_full_checks_and_not_remembered() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = "echo focus >> calls.txt && true";
     let test = format!("echo full >> calls.txt && {GREP_A}");
@@ -294,7 +301,7 @@ fn a_bug_the_focus_misses_is_detected_by_the_full_checks_and_not_remembered() {
 fn a_survivor_of_both_the_focus_and_the_full_checks_is_not_remembered() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = "echo focus >> calls.txt && true";
     let test = "echo full >> calls.txt && true";
@@ -309,7 +316,7 @@ fn a_survivor_of_both_the_focus_and_the_full_checks_is_not_remembered() {
 fn a_focus_that_fails_on_the_unchanged_project_is_not_used_for_its_file() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    put(root, "src/a.py", A);
+    put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     let focus = "echo focus >> calls.txt && false";
     let test = format!("echo full >> calls.txt && {GREP_A}");

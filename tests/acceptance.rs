@@ -19,7 +19,7 @@ use tempfile::tempdir;
 
 static SERIAL: Mutex<()> = Mutex::new(());
 
-const A: &str = "if a >= 1:\n";
+const SOURCE: &str = "if a >= 1:\n";
 const ORIGINAL: &str = "original\n";
 
 fn serial() -> MutexGuard<'static, ()> {
@@ -136,7 +136,7 @@ fn attributes_after_style_do_not_stop_a_state_being_initial() {
 fn first_survivor_changes_each_version_to_a_later_second_when_it_stops_early() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let path = write(root, "a.py", A);
+    let path = write(root, "a.py", SOURCE);
     let mut seen = vec![seconds(&path)];
     let watched = path.clone();
     let seeded = first_survivor(
@@ -153,7 +153,7 @@ fn first_survivor_changes_each_version_to_a_later_second_when_it_stops_early() {
     .unwrap();
     assert!(seeded.survivor.is_some());
     seen.push(seconds(&path));
-    assert_eq!(fs::read_to_string(&path).unwrap(), A);
+    assert_eq!(fs::read_to_string(&path).unwrap(), SOURCE);
     assert_each_version_moves_to_a_later_second(&seen);
 }
 
@@ -161,7 +161,7 @@ fn first_survivor_changes_each_version_to_a_later_second_when_it_stops_early() {
 fn first_survivor_changes_each_version_to_a_later_second_after_a_full_pass() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let path = write(root, "a.py", A);
+    let path = write(root, "a.py", SOURCE);
     let mut seen = vec![seconds(&path)];
     let watched = path.clone();
     let seeded = first_survivor(
@@ -190,11 +190,11 @@ fn recover_puts_a_file_back_in_a_later_second() {
     let before = seconds(&path);
     let lock = json!({
         "pid": dead_pid(),
-        "sources": { path.to_string_lossy(): A },
+        "sources": { path.to_string_lossy(): SOURCE },
     });
     write(root, ".det/mutating.json", &lock.to_string());
     assert!(recover(root).unwrap());
-    assert_eq!(fs::read_to_string(&path).unwrap(), A);
+    assert_eq!(fs::read_to_string(&path).unwrap(), SOURCE);
     assert!(seconds(&path) > before);
 }
 
@@ -250,7 +250,7 @@ fn put_state(root: &Path, config: &Config, phase: Phase) {
     update(root, || record.clone(), |_| ()).unwrap();
 }
 
-fn go(root: &Path, config: &Config) -> (i32, String) {
+fn drive(root: &Path, config: &Config) -> (i32, String) {
     let setup = Setup {
         root,
         config,
@@ -281,7 +281,7 @@ fn test_file_written_through_the_shell_in_red_is_restored() {
         root,
         "mkdir -p tests\nprintf 'fn new() {}\\n' > tests/new.rs\nexit 1\n",
     );
-    let (code, output) = go(root, &config);
+    let (code, output) = drive(root, &config);
     assert_eq!(code, 1);
     assert!(!root.join("tests/new.rs").exists());
     assert!(output.contains("[det] restored after shell writes: tests/new.rs\n"));
@@ -298,7 +298,7 @@ fn code_file_written_through_the_shell_in_green_is_restored() {
         root,
         "mkdir -p src\nprintf 'fn new() {}\\n' > src/new.rs\nexit 1\n",
     );
-    let (code, output) = go(root, &config);
+    let (code, output) = drive(root, &config);
     assert_eq!(code, 1);
     assert!(!root.join("src/new.rs").exists());
     assert!(output.contains("[det] restored after shell writes: src/new.rs\n"));
@@ -321,7 +321,7 @@ fn test_file_written_through_the_hooks_in_red_is_kept_and_the_run_moves_on() {
              echo \"$event\" | '{det}' guard && printf 'fn new() {{}}\\n' > tests/new.rs && echo \"$event\" | '{det}' edited\n"
         ),
     );
-    let (_, output) = go(root, &config);
+    let (_, output) = drive(root, &config);
     assert_eq!(
         fs::read_to_string(root.join("tests/new.rs")).unwrap(),
         "fn new() {}\n"
