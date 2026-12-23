@@ -10,6 +10,15 @@ pub struct Edit<'a> {
     pub step_lines: u64,
 }
 
+pub fn kinds(phase: Phase) -> &'static str {
+    match phase {
+        Phase::Spec => "spec",
+        Phase::Red => "tests",
+        Phase::Green => "src",
+        Phase::Refactor => "src or tests",
+    }
+}
+
 pub fn denial(edit: &Edit) -> Option<String> {
     let name = edit.name;
     let phase = edit.state.phase;
@@ -23,11 +32,10 @@ pub fn denial(edit: &Edit) -> Option<String> {
         Some(Kind::Rules) => return Some("det rules cannot be edited".to_string()),
         Some(kind) => kind,
     };
-    let (allowed, kinds) = match phase {
-        Phase::Spec => (Kind::Spec, "spec"),
-        Phase::Red => (Kind::Tests, "tests"),
-        Phase::Green => (Kind::Src, "src"),
-        Phase::Refactor => (Kind::Src, "src or tests"),
+    let allowed = match phase {
+        Phase::Spec => Kind::Spec,
+        Phase::Red => Kind::Tests,
+        Phase::Green | Phase::Refactor => Kind::Src,
     };
     let refactor_ok = phase == Phase::Refactor && kind == Kind::Tests;
     if kind != allowed && !refactor_ok {
@@ -42,8 +50,9 @@ pub fn denial(edit: &Edit) -> Option<String> {
             ""
         };
         return Some(format!(
-            "{} phase: only {kinds} can be edited, and {name} is {kind_name}{hint}",
-            phase.name()
+            "{} phase: only {} can be edited, and {name} is {kind_name}{hint}",
+            phase.name(),
+            kinds(phase)
         ));
     }
     if edit.state.budget == 0 {
