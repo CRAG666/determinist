@@ -1,0 +1,10 @@
+spec = ["spec/*"]
+tests = ["test/**/*"]
+src = ["lib/**/*"]
+fix = "mix format"
+
+[check]
+spec = "grep -q '^INVARIANTS' spec/Library.cfg && npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Library.tla"
+test = "mix test --max-failures 1"
+conformance = "mix run --no-start spec/conformance.exs"
+static = "mix format --check-formatted && mix compile --warnings-as-errors"

@@ -1,0 +1,14 @@
+spec = ["spec/*"]
+tests = ["tests/**/*.py"]
+src = ["library.py", "api.py"]
+fix = "ruff format -q . && ruff check -q --fix-only ."
+
+[check]
+spec = "grep -q '^INVARIANTS' spec/Library.cfg && npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Library.tla"
+test = "python3 -m unittest discover -s tests --failfast"
+conformance = "python3 -m spec.conformance"
+static = "ruff format --check -q . && ruff check -q . && ty check -q ."
+
+[versions]
+"ruff --version" = "ruff 0.17.8"
+"ty --version" = "ty 1.5.0 (0942e1bcb 2026-12-17)"

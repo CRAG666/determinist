@@ -1,0 +1,12 @@
+[package]
+name = "det"
+version = "0.2.0"
+edition = "2024"
+
+[[bin]]
+name = "det"
+path = "src/main.rs"
+
+[[bin]]
+name = "conformance"
+path = "spec/conformance.rs"

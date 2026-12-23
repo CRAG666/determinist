@@ -1,0 +1,5 @@
+{
+  "name": "determinist",
+  "description": "Spec, red, green, refactor cycle enforced by deterministic gates: model checking, mutation testing and an attempt budget",
+  "version": "0.1.0"
+}
