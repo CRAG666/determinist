@@ -16,7 +16,7 @@ const SOURCE: &str = "if a >= b:\nif a == b:\nif a < b:\nx = a + b\n";
 fn config_with(limits: &str) -> Config {
     parse(&format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = \"true\"\ntest = 'true'\nstatic = 'true'\ntypes = false\n\
+         [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = 'true'\nstatic = 'true'\ntypes = false\n\
          [limits]\nmutant_timeout_floor = 1\n{limits}"
     ))
     .unwrap()

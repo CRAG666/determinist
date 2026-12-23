@@ -23,7 +23,7 @@ fn project(root: &Path) -> Config {
     write(root, "tests/t.rs", "fn old() {}\n");
     write(root, "src/lib.rs", "fn lib() {}\n");
     let text = "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
-                [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
+                [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
                 [limits]\nstep_lines = 3\n";
     write(root, "det.toml", text);
     let config = parse(text).unwrap();

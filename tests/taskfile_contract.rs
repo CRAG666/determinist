@@ -16,7 +16,7 @@ const TWO_FAILURES: &str = "# Task\n\n```example\n$ echo hi\nbye\n[exit 0]\n```\
 fn config() -> Config {
     parse(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\n\
+         [check]\nnames = false\nparse = false\nspec = 'true'\ntest = 'true'\ntypes = false\n\
          [limits]\nmutant_timeout_floor = 1\n",
     )
     .unwrap()

@@ -13,7 +13,7 @@ use tempfile::{TempDir, tempdir};
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
     free = [\"notes/*\"]\nconstants = [\"src/constants.rs\"]\n\
-    [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
+    [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
     [limits]\nstep_lines = 20\n";
 
 const ALL_PHASES: [Phase; 4] = [Phase::Spec, Phase::Red, Phase::Green, Phase::Refactor];

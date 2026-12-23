@@ -22,7 +22,7 @@ fn text(focus: Option<&str>, test: &str) -> String {
         .map(|command| format!("focus = {command:?}\n"))
         .unwrap_or_default();
     format!(
-        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\n{focus}\n[limits]\nmutant_timeout_floor = 1\n"
+        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nparse = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\n{focus}\n[limits]\nmutant_timeout_floor = 1\n"
     )
 }
 
@@ -82,7 +82,7 @@ fn verdicts(root: &Path) -> Vec<String> {
 #[test]
 fn focus_is_read_as_a_check_but_is_not_an_extra_check() {
     let config = parse(
-        "[check]\nnames = false\nspec = \"s\"\ntest = \"t\"\ntypes = false\nfocus = \"cargo test -q --test {stem}\"\nvectors = \"v\"\n",
+        "[check]\nnames = false\nparse = false\nspec = \"s\"\ntest = \"t\"\ntypes = false\nfocus = \"cargo test -q --test {stem}\"\nvectors = \"v\"\n",
     )
     .unwrap();
     assert_eq!(config.check("focus"), Some("cargo test -q --test {stem}"));

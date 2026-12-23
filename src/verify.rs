@@ -180,6 +180,20 @@ fn first_failure(root: &Path, config: &Config, limit: Duration, env: Env) -> Opt
         .find_map(run)
 }
 
+/// What stops bugs from being seeded: a check that already fails on the code as it
+/// is would make every bug look detected.
+pub fn unmet(root: &Path, config: &Config) -> Option<String> {
+    let limit = Duration::from_secs(config.limits.check_seconds);
+    let failure = first_failure(root, config, limit, &[])?;
+    let shown: Vec<&str> = failure.output.lines().rev().take(30).collect();
+    let shown: Vec<&str> = shown.into_iter().rev().collect();
+    Some(format!(
+        "the {} check fails before any bug is seeded:\n{}",
+        failure.check,
+        shown.join("\n")
+    ))
+}
+
 fn judge(root: &Path, config: &Config, limit: Duration, env: Env) -> Judged {
     match first_failure(root, config, limit, env) {
         None => Judged::Passed,

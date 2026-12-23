@@ -256,6 +256,9 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
         }
         seconds = report.seconds;
     }
+    if let Some(message) = verify::unmet(root, config) {
+        return Ok(refusal(&message));
+    }
     let seeding = match verify::seed_in_copies(root, config, Phase::Refactor, true, seconds) {
         Ok(seeding) => seeding,
         Err(message) => return Ok(refusal(&message)),

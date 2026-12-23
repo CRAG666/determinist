@@ -10,7 +10,7 @@ use tempfile::{TempDir, tempdir};
 const DET: &str = env!("CARGO_BIN_EXE_det");
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-     [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+     [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 fn git(directory: &Path, args: &[&str]) {
     let out = Command::new("git")

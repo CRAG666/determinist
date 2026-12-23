@@ -47,7 +47,7 @@ fn spec_check_may_write_the_state_graph_into_a_new_state_directory() {
     let root = dir.path();
     let config = parse(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = 'touch .det/spec.dot'\ntest = 'true'\ntypes = false\n",
+         [check]\nnames = false\nparse = false\nspec = 'touch .det/spec.dot'\ntest = 'true'\ntypes = false\n",
     )
     .unwrap();
     write(root, "spec/Det.tla", "Init == x = 0\n");
@@ -137,7 +137,7 @@ fn project(root: &Path, checks: &str) -> Config {
     write(root, "TASK.md", "task\n");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\n{checks}\n[agent]\ncommand = \"sh agent.sh {{effort}}\"\n\
+         [check]\nnames = false\nparse = false\n{checks}\n[agent]\ncommand = \"sh agent.sh {{effort}}\"\n\
          efforts = [\"low\"]\nsandbox = false\ntask = \"TASK.md\"\n"
     );
     write(root, "det.toml", &text);

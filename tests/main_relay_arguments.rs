@@ -9,7 +9,7 @@ use tempfile::{TempDir, tempdir};
 const DET: &str = env!("CARGO_BIN_EXE_det");
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
-[check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+[check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 fn project() -> TempDir {
     let dir = tempdir().unwrap();

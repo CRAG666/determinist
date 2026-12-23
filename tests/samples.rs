@@ -7,7 +7,7 @@ use det::examples::{parse as parse_examples, samples};
 use tempfile::{TempDir, tempdir};
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-     [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
+     [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
 fn config() -> Config {
     parse(CONFIG).unwrap()

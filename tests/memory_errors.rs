@@ -15,7 +15,7 @@ fn project(limits: &str) -> TempDir {
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
 {limits}\
-[check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n"
+[check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n"
     );
     fs::write(dir.path().join("det.toml"), &text).unwrap();
     fs::create_dir_all(dir.path().join("spec")).unwrap();

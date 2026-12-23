@@ -6,7 +6,10 @@ fn wrong_type() -> String {
 
 #[test]
 fn missing_limits_table_gives_six_gigabytes() {
-    assert_eq!(memory_gb("[check]\nnames = false\n"), Ok(Some(6)));
+    assert_eq!(
+        memory_gb("[check]\nnames = false\nparse = false\n"),
+        Ok(Some(6))
+    );
 }
 
 #[test]

@@ -46,7 +46,7 @@ fn project_with(root: &Path, checks: &str, limits: &str, agent: &str) -> Config 
     write(root, "TASK.md", "task\n");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\n{checks}\
+         [check]\nnames = false\nparse = false\n{checks}\
          [limits]\n{limits}\n[agent]\n{agent}\n"
     );
     write(root, "det.toml", &text);
@@ -149,7 +149,8 @@ fn config_without_agent_table_refuses_to_start() {
     let _serial = serial();
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path();
-    let text = "[check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\n";
+    let text =
+        "[check]\nnames = false\nparse = false\nspec = 'true'\ntest = 'true'\ntypes = false\n";
     write(root, "det.toml", text);
     let config = parse(text).unwrap();
     let (code, output) = drive(root, &config, false);

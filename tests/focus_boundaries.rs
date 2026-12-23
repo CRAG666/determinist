@@ -18,7 +18,7 @@ fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
 
 fn seed(root: &Path, focus: &str, test: &str) -> Report {
     let text = format!(
-        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
+        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nparse = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
     );
     seed_code_in_copies(root, &parse(&text).unwrap(), Phase::Refactor, true, 0.2, 1).unwrap()
 }

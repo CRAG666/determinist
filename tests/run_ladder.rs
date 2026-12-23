@@ -28,7 +28,7 @@ fn project_testing(root: &Path, test: &str, checks: &str, limits: &str, efforts:
     write(root, "TASK.md", "task\n");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = 'true'\ntest = '{test}'\ntypes = false\n{checks}\
+         [check]\nnames = false\nparse = false\nspec = 'true'\ntest = '{test}'\ntypes = false\n{checks}\
          [limits]\n{limits}\n\
          [agent]\ncommand = \"sh agent.sh {{effort}}\"\nefforts = [{efforts}]\nsandbox = false\ntask = \"TASK.md\"\n"
     );

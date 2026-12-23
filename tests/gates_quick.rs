@@ -28,9 +28,14 @@ fn config_text(checks: &str) -> String {
     } else {
         "names = false\n"
     };
+    let parse = if checks.contains("parse =") {
+        ""
+    } else {
+        "parse = false\n"
+    };
     format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\n{names}spec = 'true'\ntest = 'true'\ntypes = false\n{checks}\
+         [check]\n{names}{parse}spec = 'true'\ntest = 'true'\ntypes = false\n{checks}\
          [limits]\nmutant_timeout_floor = 1\n"
     )
 }

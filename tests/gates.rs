@@ -15,7 +15,7 @@ const DOT_INIT_ONLY: &str = r#"digraph G {
 fn config(spec: &str, test: &str, types: &str, extra: &str) -> Config {
     parse(&format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = '{spec}'\ntest = '{test}'\ntypes = {types}\n{extra}\n\
+         [check]\nnames = false\nparse = false\nspec = '{spec}'\ntest = '{test}'\ntypes = {types}\n{extra}\n\
          [limits]\nmutant_timeout_floor = 1\n"
     ))
     .unwrap()

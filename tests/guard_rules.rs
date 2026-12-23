@@ -46,7 +46,7 @@ impl Fixture {
 }
 
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\nfree = [\"notes/*\"]\n\
-    [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
+    [check]\nnames = false\nparse = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n\
     [limits]\nstep_lines = 3\n";
 
 fn write(root: &Path, rel: &str, text: &str) {

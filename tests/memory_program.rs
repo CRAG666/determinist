@@ -17,7 +17,7 @@ fn config(limits: &str) -> String {
     format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*.rs\"]\nsrc = [\"src/*.rs\"]\n\
 {limits}\
-[check]\nnames = false\nspec = \"true\"\ntest = '{HOG}'\ntypes = false\n"
+[check]\nnames = false\nparse = false\nspec = \"true\"\ntest = '{HOG}'\ntypes = false\n"
     )
 }
 

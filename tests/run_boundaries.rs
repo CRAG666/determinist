@@ -31,7 +31,7 @@ fn project_with(root: &Path, checks: &str, limits: &str, agent: &str) -> Config 
     write(root, "TASK.md", "task\n");
     let text = format!(
         "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\n{checks}[limits]\n{limits}\n[agent]\n{agent}\n"
+         [check]\nnames = false\nparse = false\n{checks}[limits]\n{limits}\n[agent]\n{agent}\n"
     );
     write(root, "det.toml", &text);
     parse(&text).unwrap()
