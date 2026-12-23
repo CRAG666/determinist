@@ -106,6 +106,7 @@ Kept apart on purpose: these go into one more round after the plan above is done
 | A gate that is compiling looks dead. | The Rust det printed nothing for the first minutes of each phase 2 run while the first check built the crate. | Print the check's name when it starts, not only when it ends. |
 | The tool that drives a project has to be frozen by hand. | To use the Rust det on its own source, a copy of the binary and of the hooks was made in a separate directory, so that rebuilding the crate could not change the tool in the middle of a run. | A `det` that is installed once and versioned: the run records which build drove it. |
 | A constant with no observable effect stalls a task. | Task 20: the bug `5` → `6` in a five-millisecond wait survived two refactor sessions of 20 minutes each. No test can tell five milliseconds from six. | Covered by the constants file in the plan; until then the only way out is to rewrite the line without a number. |
+| Two tasks changed the same file without being told about each other. | Task 23 needed a command's exit code and added `run_coded` to `src/exec.rs`; task 26 added the memory limit to the same function. Both passed their gates alone; the merge conflicted and the orchestrator resolved it by hand. | A task declares the files it may write, and `det` refuses to start two tasks whose write sets overlap. A contract that needs something from another module must say so, so that it is planned and not improvised. |
 
 ## Cost so far
 
