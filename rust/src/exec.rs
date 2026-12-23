@@ -1,7 +1,9 @@
+use std::env;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
@@ -13,10 +15,35 @@ pub struct Outcome {
     pub timed_out: bool,
 }
 
+static LIMIT: Mutex<Option<u64>> = Mutex::new(None);
+
+pub fn limit_memory(memory_gb: Option<u64>) {
+    *LIMIT.lock().unwrap() = memory_gb;
+}
+
+fn limited(command: &str) -> String {
+    let memory = *LIMIT.lock().unwrap();
+    let systemd = env::var_os("PATH")
+        .is_some_and(|path| env::split_paths(&path).any(|dir| dir.join("systemd-run").is_file()));
+    bound(command, memory, systemd)
+}
+
 pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &str)]) -> Outcome {
+    run_coded(command, cwd, timeout, env).0
+}
+
+/// Like `run`, and also gives the exit code. The code is `None` when the command
+/// was killed by a signal or did not finish.
+pub fn run_coded(
+    command: &str,
+    cwd: &Path,
+    timeout: Option<Duration>,
+    env: &[(&str, &str)],
+) -> (Outcome, Option<i32>) {
+    let command = limited(command);
     let (reader, writer) = match std::io::pipe() {
         Ok(pipe) => pipe,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     let mut cmd = Command::new("sh");
     cmd.arg("-c")
@@ -31,12 +58,12 @@ pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &
         .process_group(0);
     let errors = match writer.try_clone() {
         Ok(copy) => copy,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     cmd.stdout(writer).stderr(errors);
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(e) => return failed(e.to_string()),
+        Err(e) => return (failed(e.to_string()), None),
     };
     drop(cmd);
 
@@ -57,18 +84,19 @@ pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &
     };
     let timed_out = matches!(early, Err(RecvTimeoutError::Timeout));
     unsafe { libc::killpg(group, libc::SIGKILL) };
-    let status = early
+    let code = early
         .ok()
         .or_else(|| exited.recv().ok())
         .and_then(Result::ok)
-        .unwrap_or_default();
+        .and_then(|status| status.code());
     let bytes = reading.join().unwrap_or_default();
 
-    Outcome {
-        passed: !timed_out && status.code() == Some(0),
+    let outcome = Outcome {
+        passed: !timed_out && code == Some(0),
         output: String::from_utf8_lossy(&bytes).into_owned(),
         timed_out,
-    }
+    };
+    (outcome, code)
 }
 
 fn failed(output: String) -> Outcome {
@@ -76,5 +104,16 @@ fn failed(output: String) -> Outcome {
         passed: false,
         output,
         timed_out: false,
+    }
+}
+
+pub fn bound(command: &str, memory_gb: Option<u64>, systemd: bool) -> String {
+    match memory_gb {
+        None => command.to_string(),
+        Some(gb) if systemd => format!(
+            "systemd-run --user --scope --quiet -p MemoryMax={gb}G -p MemorySwapMax=0 sh -c {}",
+            crate::session::quote(command)
+        ),
+        Some(gb) => format!("ulimit -v {}; {command}", gb * 1_048_576),
     }
 }

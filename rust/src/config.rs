@@ -46,7 +46,7 @@ impl Config {
     }
 
     pub fn extra_checks(&self) -> Vec<&str> {
-        const BUILT_IN: [&str; 5] = ["spec", "test", "conformance", "static", "types"];
+        const BUILT_IN: [&str; 6] = ["spec", "test", "focus", "conformance", "static", "types"];
         self.checks
             .iter()
             .map(|(k, _)| k.as_str())
@@ -109,6 +109,23 @@ fn table<'a>(t: &'a Table, key: &str) -> Result<Option<&'a Table>, String> {
     match t.get(key) {
         None => Ok(None),
         Some(v) => v.as_table().map(Some).ok_or_else(|| wrong(key)),
+    }
+}
+
+pub fn jobs(text: &str) -> Result<u64, String> {
+    let root: Table = text
+        .parse()
+        .map_err(|e| format!("det.toml is not valid TOML: {e}"))?;
+    let Some(limits) = table(&root, "limits")? else {
+        return Ok(4);
+    };
+    match limits.get("jobs") {
+        None => Ok(4),
+        Some(v) => v
+            .as_integer()
+            .and_then(|n| u64::try_from(n).ok())
+            .filter(|n| *n >= 1)
+            .ok_or_else(|| wrong("jobs")),
     }
 }
 
@@ -194,4 +211,19 @@ pub fn parse(text: &str) -> Result<Config, String> {
         limits,
         agent,
     })
+}
+
+pub fn memory_gb(text: &str) -> Result<Option<u64>, String> {
+    let root: Table = text
+        .parse()
+        .map_err(|e| format!("det.toml is not valid TOML: {e}"))?;
+    let memory = table(&root, "limits")?.and_then(|t| t.get("memory_gb"));
+    match memory {
+        None => Ok(Some(6)),
+        Some(v) => match v.as_integer().and_then(|n| u64::try_from(n).ok()) {
+            Some(0) => Ok(None),
+            Some(gb) => Ok(Some(gb)),
+            None => Err(wrong("memory_gb")),
+        },
+    }
 }

@@ -21,10 +21,9 @@ impl Graph {
 }
 
 pub fn read(dot: &str) -> Result<Graph, String> {
-    let node = Regex::new(
-        r#"(?m)^\s*(-?\d+)\s*\[label="((?:[^"\\]|\\.)*)"\s*(,\s*style\s*=\s*filled)?\s*\]"#,
-    )
-    .unwrap();
+    let node =
+        Regex::new(r#"(?m)^\s*(-?\d+)\s*\[label="((?:[^"\\]|\\.)*)"(,\s*style\s*=\s*filled)?.*$"#)
+            .unwrap();
     let edge =
         Regex::new(r#"(?m)^\s*(-?\d+)\s*->\s*(-?\d+)\s*\[label="((?:[^"\\]|\\.)*)""#).unwrap();
 

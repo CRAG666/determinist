@@ -1,8 +1,10 @@
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
-use det::files::{Globs, Kind, digest, files, guarded, kind_of, restore, seal, unsealed};
+use det::files::{
+    Globs, Kind, digest, files, guarded, kind_of, restore, seal, unsealed, write_later,
+};
 use sha2::{Digest, Sha256};
 use tempfile::{TempDir, tempdir};
 
@@ -451,4 +453,34 @@ fn seal_all_replaces_old_sealed_copies() {
         fs::read_to_string(root.join(".det/sealed/src/lib.rs")).unwrap(),
         "src"
     );
+}
+
+#[test]
+fn write_later_retries_every_five_milliseconds_while_the_second_is_the_same() {
+    let dir = tempdir().unwrap();
+    let path = dir.path().join("f.rs");
+    fs::write(&path, "a").unwrap();
+    let old = 1_000_000_000_u64;
+    let stamp = |millis: u64| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_millis(old * 1000 + millis))
+            .unwrap();
+    };
+    stamp(500);
+    let retries = 200;
+    let mut calls = 0;
+    let started = Instant::now();
+    write_later(&path, || {
+        calls += 1;
+        stamp(if calls <= retries { 500 } else { 1500 });
+        Ok(())
+    })
+    .unwrap();
+    let elapsed = started.elapsed();
+    assert_eq!(calls, retries + 1);
+    assert!(elapsed >= Duration::from_millis(1000), "{elapsed:?}");
+    assert!(elapsed < Duration::from_millis(1100), "{elapsed:?}");
 }

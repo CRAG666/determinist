@@ -1,0 +1,62 @@
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use det::config::parse;
+use det::verify::{Seeding, seed_code};
+use tempfile::tempdir;
+
+const A: &str = "if a >= 1:\n";
+const SURVIVOR: &str = "src/a.py:1 `>=` → `>`";
+
+fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
+    let path = root.join(rel);
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(&path, text).unwrap();
+    path
+}
+
+fn seed(root: &Path, focus: &str, test: &str) -> Seeding {
+    let text = format!(
+        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
+    );
+    seed_code(root, &parse(&text).unwrap(), true, 0.2).unwrap()
+}
+
+fn calls(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join("calls.txt"))
+        .unwrap_or_default()
+        .lines()
+        .map(String::from)
+        .collect()
+}
+
+const SLOW_UNLESS_FIXED: &str = "if grep -q \"if a >= 1\" src/a.py; then true; else sleep 30; fi";
+
+#[test]
+fn a_focus_that_runs_out_of_time_on_the_seeded_code_does_not_detect_the_bug() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    put(root, "src/a.py", A);
+    put(root, "tests/t.py", "t\n");
+    let test = "echo full >> calls.txt && true";
+    let seeding = seed(root, SLOW_UNLESS_FIXED, test);
+    assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
+    assert_eq!(seeding.timeouts, 0);
+    assert!(calls(root).iter().any(|c| c == "full"));
+    assert!(!root.join(".det/verdicts.json").exists());
+}
+
+#[test]
+fn a_focus_that_runs_out_of_time_on_the_unchanged_project_is_not_used_for_its_file() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    put(root, "src/a.py", A);
+    put(root, "tests/t.py", "t\n");
+    let focus = "echo focus >> calls.txt && sleep 30";
+    let test = "echo full >> calls.txt && true";
+    let seeding = seed(root, focus, test);
+    assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
+    assert_eq!(calls(root).iter().filter(|c| *c == "focus").count(), 1);
+    assert!(calls(root).iter().any(|c| c == "full"));
+    assert!(!root.join(".det/verdicts.json").exists());
+}
