@@ -9,6 +9,7 @@ use crate::files;
 use crate::gates::{self, Gate, Verdict};
 use crate::state::{Event, Phase, attempts_used};
 use crate::store::{self, Record};
+use crate::taskfile;
 use crate::verify;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -93,7 +94,7 @@ fn status(root: &Path, config: &Config) -> io::Result<Output> {
     };
     let used = attempts_used(record.state, gates::limits(config));
     let limit = config.limits.attempts;
-    let step = config.limits.step_lines;
+    let step = taskfile::step_limit(root, config);
     Ok(ok(format!(
         "{} – attempts {used}/{limit} – changed lines in green {lines}/{step}",
         phase_text(phase)

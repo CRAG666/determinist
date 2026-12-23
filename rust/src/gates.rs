@@ -5,11 +5,14 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use crate::behaviours;
 use crate::checks::{self, Conformance};
 use crate::config::Config;
+use crate::examples;
 use crate::files;
 use crate::state::{Event, Limits, Phase, State, step};
 use crate::store::{self, Record};
+use crate::taskfile;
 use crate::verify;
 
 const SPEC_CHANGED: &str =
@@ -57,6 +60,13 @@ pub fn judge(root: &Path, config: &Config, record: &Record) -> io::Result<Gate> 
     if let Err(message) = checks::pinned(root, config) {
         return Ok(Gate {
             verdict: Verdict::Refuse(message),
+            lines: Vec::new(),
+        });
+    }
+    let task = taskfile::current(root).unwrap_or_default();
+    if let Some(message) = examples::contradictions(&examples::parse(&task)).first() {
+        return Ok(Gate {
+            verdict: Verdict::Refuse(message.clone()),
             lines: Vec::new(),
         });
     }
@@ -134,6 +144,32 @@ fn plain(
     Ok(report.passed)
 }
 
+fn contract(root: &Path, config: &Config, phase: Phase, run: &mut Run) -> io::Result<bool> {
+    let task = taskfile::current(root).unwrap_or_default();
+    let found = examples::parse(&task);
+    if found.is_empty() {
+        return Ok(true);
+    }
+    let limit = Duration::from_secs(config.limits.check_seconds);
+    let messages = examples::failures(root, &found, limit);
+    let passed = messages.is_empty();
+    let text = messages.join("\n");
+    run.lines.push(format!(
+        "[det] contract: {}",
+        if passed { "ok" } else { "failed" }
+    ));
+    if !passed {
+        run.lines.push(text.clone());
+    }
+    let length = text.chars().count();
+    store::log(
+        root,
+        phase,
+        json!({"check": "contract", "passed": passed, "raw_chars": length, "shown_chars": length}),
+    )?;
+    Ok(passed)
+}
+
 fn conformance(
     root: &Path,
     config: &Config,
@@ -189,6 +225,9 @@ fn checks_run(
     if files::files(root, &config.tests).is_empty() {
         run.lines.push("[det] test: no test files yet".to_string());
     } else if !plain(root, config, phase, "test", run)? {
+        return Ok(false);
+    }
+    if !contract(root, config, phase, run)? {
         return Ok(false);
     }
     if !conformance(root, config, record, phase, run)? {
@@ -252,6 +291,14 @@ fn red(root: &Path, config: &Config, record: &Record, run: &mut Run) -> io::Resu
     }
     if !checks_run(root, config, record, Phase::Red, run)? {
         return Ok(Verdict::Advance(Event::CheckFailed));
+    }
+    let task = taskfile::current(root).unwrap_or_default();
+    let missing = behaviours::missing(root, &config.tests, &task);
+    if !missing.is_empty() {
+        return Ok(Verdict::Fail(format!(
+            "these behaviours have no test yet: {}",
+            missing.join(", ")
+        )));
     }
     if now == record.tests_digest {
         return Ok(Verdict::Fail(

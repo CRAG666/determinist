@@ -10,6 +10,7 @@ use crate::gates::{self, Verdict};
 use crate::guard::{self, Edit};
 use crate::state::{Event, Phase};
 use crate::store::{self, Record};
+use crate::taskfile;
 use crate::verify;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -143,7 +144,7 @@ fn guard(event: &Value, home: &Path) -> Flow {
         state: load_record(&root, &config)?.state,
         lines_after: verify::green_lines(&root, &config, Some((file.as_path(), text.as_str())))
             as u64,
-        step_lines: config.limits.step_lines,
+        step_lines: taskfile::step_limit(&root, &config),
     };
     if let Some(reason) = guard::denial(&edit) {
         store::log(&root, edit.state.phase, json!({"denied": reason}))?;
@@ -180,7 +181,7 @@ fn edited(event: &Value) -> Flow {
         },
     )?;
     let globs = verify::globs(&config);
-    let limit = config.limits.step_lines;
+    let limit = taskfile::step_limit(&root, &config);
     if record.state.phase == Phase::Green
         && verify::green_lines(&root, &config, None) as u64 > limit
     {
