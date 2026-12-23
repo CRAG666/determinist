@@ -5,6 +5,7 @@ pub mod files;
 pub mod gates;
 pub mod graph;
 pub mod guard;
+pub mod hooks;
 pub mod mutate;
 pub mod relay;
 pub mod seeding;
