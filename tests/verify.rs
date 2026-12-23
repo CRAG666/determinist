@@ -4,9 +4,10 @@ use std::time::Duration;
 
 use det::config::{Config, parse};
 use det::files::{Globs, seal, unsealed};
+use det::state::Phase;
 use det::verify::{
-    Seeding, fix, globs, green_lines, mutant_timeout, record_green_start, record_verified,
-    seed_code, seed_spec, tests_changed,
+    Report, fix, globs, green_lines, mutant_timeout, record_green_start, record_verified,
+    seed_code_in_copies, seed_spec, tests_changed,
 };
 use tempfile::tempdir;
 
@@ -47,7 +48,7 @@ fn owned(text: &str) -> String {
 
 fn setup(root: &Path, top: &str, check: &str, limits: &str) -> Config {
     let toml = format!(
-        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\nfree = [\"docs/*\"]\n{top}\n[check]\nnames = false\n{check}\n\n[limits]\n{limits}"
+        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\nfree = [\"docs/*\"]\n{top}\n[check]\nnames = false\n{check}\n\n[limits]\n{limits}"
     );
     put(root, "det.toml", &toml);
     parse(&toml).unwrap()
@@ -61,13 +62,13 @@ fn code(root: &Path, test: &str) -> Config {
     setup(root, "", &checks("false", test, "false", ""), FAST)
 }
 
-fn seed(root: &Path, config: &Config, everything: bool, seconds: f64) -> Seeding {
-    seed_code(root, config, everything, seconds).unwrap()
+fn seed(root: &Path, config: &Config, everything: bool, seconds: f64) -> Report {
+    seed_code_in_copies(root, config, Phase::Refactor, everything, seconds, 1).unwrap()
 }
 
-fn seeding(survivor: Option<&str>, count: usize, timeouts: usize, scope: &'static str) -> Seeding {
-    Seeding {
-        survivor: survivor.map(owned),
+fn seeding(survivors: &[&str], count: usize, timeouts: usize, scope: &'static str) -> Report {
+    Report {
+        survivors: survivors.iter().map(|label| owned(label)).collect(),
         count,
         timeouts,
         scope,
@@ -311,15 +312,20 @@ fn mutant_timeout_is_at_least_the_floor() {
 }
 
 #[test]
-fn seed_code_without_a_recording_uses_all_the_code_and_stops_at_a_survivor() {
+fn seed_code_without_a_recording_uses_all_the_code_and_lists_every_survivor() {
     let dir = tempdir().unwrap();
     let root = dir.path();
     let config = code(root, "true");
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
     assert_eq!(
-        seed_code(root, &config, false, 0.2).unwrap(),
-        seeding(Some("src/a.py:1 `>=` → `>`"), 1, 0, "all the code")
+        seed(root, &config, false, 0.2),
+        seeding(
+            &["src/a.py:1 `>=` → `>`", "src/a.py:1 `1` → `2`"],
+            2,
+            0,
+            "all the code"
+        )
     );
 }
 
@@ -332,7 +338,7 @@ fn seed_code_detects_every_mutant_when_the_test_catches_them() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
+        seeding(&[], 2, 0, "all the code")
     );
 }
 
@@ -343,7 +349,12 @@ fn seed_code_everything_flag_uses_all_the_code_after_a_recording() {
     let config = recorded(root);
     assert_eq!(
         seed(root, &config, true, 0.2),
-        seeding(Some("src/a.py:1 `>=` → `>`"), 1, 0, "all the code")
+        seeding(
+            &["src/a.py:1 `>=` → `>`", "src/a.py:1 `1` → `2`"],
+            2,
+            0,
+            "all the code"
+        )
     );
 }
 
@@ -356,7 +367,7 @@ fn seed_code_after_a_recording_seeds_only_the_changed_lines() {
     let config = code(root, "grep -q \"if b >= 1\" src/a.py");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "the changed lines")
+        seeding(&[], 2, 0, "the changed lines")
     );
 }
 
@@ -369,7 +380,12 @@ fn seed_code_changed_lines_survivor_is_on_the_changed_line() {
     let config = code(root, "true");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(Some("src/a.py:2 `>=` → `>`"), 1, 0, "the changed lines")
+        seeding(
+            &["src/a.py:2 `>=` → `>`", "src/a.py:2 `1` → `2`"],
+            2,
+            0,
+            "the changed lines"
+        )
     );
 }
 
@@ -381,7 +397,12 @@ fn seed_code_uses_all_the_code_when_a_test_changed() {
     put(root, "tests/t.py", "changed\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(Some("src/a.py:1 `>=` → `>`"), 1, 0, "all the code")
+        seeding(
+            &["src/a.py:1 `>=` → `>`", "src/a.py:1 `1` → `2`"],
+            2,
+            0,
+            "all the code"
+        )
     );
 }
 
@@ -393,7 +414,12 @@ fn seed_code_skips_the_test_check_without_test_files() {
     put(root, "src/a.py", SOURCE);
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(Some("src/a.py:1 `>=` → `>`"), 1, 0, "all the code")
+        seeding(
+            &["src/a.py:1 `>=` → `>`", "src/a.py:1 `1` → `2`"],
+            2,
+            0,
+            "all the code"
+        )
     );
 }
 
@@ -411,7 +437,7 @@ fn seed_code_conformance_without_a_graph_detects_every_mutant() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
+        seeding(&[], 2, 0, "all the code")
     );
 }
 
@@ -429,7 +455,7 @@ fn seed_code_types_check_detects_every_mutant() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
+        seeding(&[], 2, 0, "all the code")
     );
 }
 
@@ -452,7 +478,7 @@ fn seed_code_extra_check_detects_every_mutant() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
+        seeding(&[], 2, 0, "all the code")
     );
 }
 
@@ -470,25 +496,26 @@ fn seed_code_stops_at_the_first_failing_check() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
+        seeding(&[], 2, 0, "all the code")
     );
     assert!(!root.join("lint_ran").exists());
 }
 
 #[test]
-fn seed_code_retries_a_slow_mutant_with_a_longer_limit() {
+fn seed_code_never_changes_the_project_source_while_the_judge_runs() {
     let dir = tempdir().unwrap();
     let root = dir.path();
-    let config = code(
-        root,
-        "if grep -q \"a > 1\" src/a.py; then sleep 3; fi; exit 1",
+    let check = format!(
+        "grep -q \"if a >= 1\" {0}/src/a.py && echo seen >> {0}/proof.txt",
+        root.display()
     );
+    let config = code(root, &check);
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    assert_eq!(
-        seed(root, &config, false, 0.2),
-        seeding(None, 2, 0, "all the code")
-    );
+    let report = seed(root, &config, true, 0.2);
+    assert_eq!(report.count, 2);
+    assert_eq!(text(root, "proof.txt").lines().count(), 2);
+    assert_eq!(text(root, "src/a.py"), SOURCE);
 }
 
 #[test]
@@ -510,7 +537,7 @@ fn seed_code_counts_a_mutant_that_times_out_twice_as_detected_and_a_timeout() {
     put(root, "tests/t.py", "t\n");
     assert_eq!(
         seed(root, &config, false, 0.5),
-        seeding(None, 2, 1, "all the code")
+        seeding(&[], 2, 1, "all the code")
     );
 }
 
@@ -536,7 +563,7 @@ fn seed_spec_survivor_when_the_checker_widens_the_graph() {
     put(root, "mc.sh", "mkdir -p .det\ncp wide.dot .det/spec.dot\n");
     assert_eq!(
         seed_spec(root, &config, 1.0).unwrap(),
-        Some(seeding(Some("spec/Det.tla:1 `=` → `#`"), 1, 0, "the spec"))
+        Some(seeding(&["spec/Det.tla:1 `=` → `#`"], 1, 0, "the spec"))
     );
     assert_eq!(text(root, ".det/spec.dot"), DOT);
     assert_eq!(text(root, "spec/Det.tla"), "Init == x = 0\n");
@@ -557,7 +584,7 @@ fn seed_spec_detects_a_checker_that_restricts_the_graph() {
     );
     assert_eq!(
         seed_spec(root, &config, 1.0).unwrap(),
-        Some(seeding(None, 2, 0, "the spec"))
+        Some(seeding(&[], 1, 0, "the spec"))
     );
     assert_eq!(text(root, ".det/spec.dot"), DOT);
 }
@@ -577,7 +604,7 @@ fn seed_spec_detects_a_failing_checker() {
     );
     assert_eq!(
         seed_spec(root, &config, 1.0).unwrap(),
-        Some(seeding(None, 2, 0, "the spec"))
+        Some(seeding(&[], 1, 0, "the spec"))
     );
     assert_eq!(text(root, ".det/spec.dot"), DOT);
 }
@@ -592,7 +619,7 @@ fn seed_spec_detects_a_checker_that_leaves_no_graph() {
     put(root, "mc.sh", "exit 0\n");
     assert_eq!(
         seed_spec(root, &config, 1.0).unwrap(),
-        Some(seeding(None, 2, 0, "the spec"))
+        Some(seeding(&[], 1, 0, "the spec"))
     );
     assert_eq!(text(root, ".det/spec.dot"), DOT);
 }

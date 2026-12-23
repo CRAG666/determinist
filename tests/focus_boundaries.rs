@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use det::config::parse;
-use det::verify::{Seeding, seed_code};
+use det::state::Phase;
+use det::verify::{Report, seed_code_in_copies};
 use tempfile::tempdir;
 
 const SOURCE: &str = "if a >= 1:\n";
@@ -15,11 +16,15 @@ fn put(root: &Path, rel: &str, text: &str) -> PathBuf {
     path
 }
 
-fn seed(root: &Path, focus: &str, test: &str) -> Seeding {
+fn seed(root: &Path, focus: &str, test: &str) -> Report {
     let text = format!(
-        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
+        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\nfocus = {focus:?}\n\n[limits]\nmutant_timeout_floor = 1\n"
     );
-    seed_code(root, &parse(&text).unwrap(), true, 0.2).unwrap()
+    seed_code_in_copies(root, &parse(&text).unwrap(), Phase::Refactor, true, 0.2, 1).unwrap()
+}
+
+fn record(root: &Path, label: &str, tail: &str) -> String {
+    format!("echo {label} >> {}/calls.txt && {tail}", root.display())
 }
 
 fn calls(root: &Path) -> Vec<String> {
@@ -38,9 +43,12 @@ fn a_focus_that_runs_out_of_time_on_the_seeded_code_does_not_detect_the_bug() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let test = "echo full >> calls.txt && true";
-    let seeding = seed(root, SLOW_UNLESS_FIXED, test);
-    assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
+    let test = record(root, "full", "true");
+    let seeding = seed(root, SLOW_UNLESS_FIXED, &test);
+    assert_eq!(
+        seeding.survivors.first().map(String::as_str),
+        Some(SURVIVOR)
+    );
     assert_eq!(seeding.timeouts, 0);
     assert!(calls(root).iter().any(|call| call == "full"));
     assert!(!root.join(".det/verdicts.json").exists());
@@ -52,10 +60,13 @@ fn a_focus_that_runs_out_of_time_on_the_unchanged_project_is_not_used_for_its_fi
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = "echo focus >> calls.txt && sleep 30";
-    let test = "echo full >> calls.txt && true";
-    let seeding = seed(root, focus, test);
-    assert_eq!(seeding.survivor.as_deref(), Some(SURVIVOR));
+    let focus = record(root, "focus", "sleep 30");
+    let test = record(root, "full", "true");
+    let seeding = seed(root, &focus, &test);
+    assert_eq!(
+        seeding.survivors.first().map(String::as_str),
+        Some(SURVIVOR)
+    );
     assert_eq!(
         calls(root).iter().filter(|call| *call == "focus").count(),
         1

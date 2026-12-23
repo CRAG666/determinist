@@ -1,7 +1,5 @@
-use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 use std::time::UNIX_EPOCH;
 
@@ -9,17 +7,13 @@ use det::config::{Config, parse};
 use det::files::{Globs, digest, restore, seal};
 use det::gates::judge;
 use det::graph::read;
-use det::mutate::Rules;
 use det::run::{Setup, run};
-use det::seeding::{first_survivor, recover};
 use det::state::{Phase, State};
 use det::store::{Record, update};
-use serde_json::json;
 use tempfile::tempdir;
 
 static SERIAL: Mutex<()> = Mutex::new(());
 
-const SOURCE: &str = "if a >= 1:\n";
 const ORIGINAL: &str = "original\n";
 
 fn serial() -> MutexGuard<'static, ()> {
@@ -43,23 +37,6 @@ fn seconds(path: &Path) -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap()
         .as_secs()
-}
-
-fn assert_each_version_moves_to_a_later_second(seconds: &[u64]) {
-    for pair in seconds.windows(2) {
-        assert_ne!(pair[0], pair[1], "versions share a second: {seconds:?}");
-    }
-}
-
-fn no_wanted(_: &Path) -> Option<BTreeSet<usize>> {
-    None
-}
-
-fn dead_pid() -> u32 {
-    let mut child = Command::new("true").spawn().unwrap();
-    let pid = child.id();
-    child.wait().unwrap();
-    pid
 }
 
 // 1. The state directory exists before any check runs
@@ -131,72 +108,6 @@ fn attributes_after_style_do_not_stop_a_state_being_initial() {
 }
 
 // 3. A write that must be seen really lands in a later second
-
-#[test]
-fn first_survivor_changes_each_version_to_a_later_second_when_it_stops_early() {
-    let dir = tempdir().unwrap();
-    let root = dir.path();
-    let path = write(root, "a.py", SOURCE);
-    let mut seen = vec![seconds(&path)];
-    let watched = path.clone();
-    let seeded = first_survivor(
-        root,
-        std::slice::from_ref(&path),
-        Rules::Code,
-        &no_wanted,
-        true,
-        &mut || {
-            seen.push(seconds(&watched));
-            false
-        },
-    )
-    .unwrap();
-    assert!(seeded.survivor.is_some());
-    seen.push(seconds(&path));
-    assert_eq!(fs::read_to_string(&path).unwrap(), SOURCE);
-    assert_each_version_moves_to_a_later_second(&seen);
-}
-
-#[test]
-fn first_survivor_changes_each_version_to_a_later_second_after_a_full_pass() {
-    let dir = tempdir().unwrap();
-    let root = dir.path();
-    let path = write(root, "a.py", SOURCE);
-    let mut seen = vec![seconds(&path)];
-    let watched = path.clone();
-    let seeded = first_survivor(
-        root,
-        std::slice::from_ref(&path),
-        Rules::Code,
-        &no_wanted,
-        true,
-        &mut || {
-            seen.push(seconds(&watched));
-            true
-        },
-    )
-    .unwrap();
-    assert!(seeded.survivor.is_none());
-    assert!(seeded.count >= 2);
-    seen.push(seconds(&path));
-    assert_each_version_moves_to_a_later_second(&seen);
-}
-
-#[test]
-fn recover_puts_a_file_back_in_a_later_second() {
-    let dir = tempdir().unwrap();
-    let root = dir.path();
-    let path = write(root, "a.py", "changed\n");
-    let before = seconds(&path);
-    let lock = json!({
-        "pid": dead_pid(),
-        "sources": { path.to_string_lossy(): SOURCE },
-    });
-    write(root, ".det/mutating.json", &lock.to_string());
-    assert!(recover(root).unwrap());
-    assert_eq!(fs::read_to_string(&path).unwrap(), SOURCE);
-    assert!(seconds(&path) > before);
-}
 
 #[test]
 fn restore_puts_each_overwritten_file_in_a_later_second() {

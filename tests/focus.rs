@@ -2,7 +2,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use det::config::{Config, parse};
-use det::verify::{Seeding, focus_command, remember, remembered, seed_code, verdict_key};
+use det::state::Phase;
+use det::verify::{Report, focus_command, remember, remembered, seed_code_in_copies, verdict_key};
 use sha2::{Digest, Sha256};
 use tempfile::tempdir;
 
@@ -21,7 +22,7 @@ fn text(focus: Option<&str>, test: &str) -> String {
         .map(|command| format!("focus = {command:?}\n"))
         .unwrap_or_default();
     format!(
-        "spec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\n{focus}\n[limits]\nmutant_timeout_floor = 1\n"
+        "mutation = \"text\"\nspec = [\"spec/*\"]\ntests = [\"tests/**/*.py\"]\nsrc = [\"src/**/*.py\"]\n\n[check]\nnames = false\nspec = \"true\"\ntest = {test:?}\ntypes = false\n{focus}\n[limits]\nmutant_timeout_floor = 1\n"
     )
 }
 
@@ -40,17 +41,21 @@ fn hex(bytes: &[u8]) -> String {
         .collect()
 }
 
-fn seed(root: &Path, focus: Option<&str>, test: &str) -> Seeding {
-    seed_code(root, &config(focus, test), true, 0.2).unwrap()
+fn seed(root: &Path, focus: Option<&str>, test: &str) -> Report {
+    seed_code_in_copies(root, &config(focus, test), Phase::Refactor, true, 0.2, 1).unwrap()
 }
 
-fn found(survivor: Option<&str>, count: usize) -> Seeding {
-    Seeding {
-        survivor: survivor.map(String::from),
+fn found(survivors: &[&str], count: usize) -> Report {
+    Report {
+        survivors: survivors.iter().map(|label| label.to_string()).collect(),
         count,
         timeouts: 0,
         scope: "all the code",
     }
+}
+
+fn record(root: &Path, label: &str, tail: &str) -> String {
+    format!("echo {label} >> {}/calls.txt && {tail}", root.display())
 }
 
 fn calls(root: &Path) -> Vec<String> {
@@ -261,9 +266,9 @@ fn a_focus_that_detects_the_bug_stops_the_full_test_check_for_it() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = format!("echo focus >> calls.txt && {GREP_A}");
-    let test = "echo full >> calls.txt && true";
-    assert_eq!(seed(root, Some(&focus), test), found(None, 2));
+    let focus = record(root, "focus", GREP_A);
+    let test = record(root, "full", "true");
+    assert_eq!(seed(root, Some(&focus), &test), found(&[], 2));
     assert_eq!(focus_calls(root), 3);
     assert_eq!(full_calls(root), 0);
     assert_eq!(verdicts(root).len(), 2);
@@ -275,11 +280,11 @@ fn a_remembered_bug_is_detected_again_with_nothing_run() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = format!("echo focus >> calls.txt && {GREP_A}");
-    let test = "echo full >> calls.txt && true";
-    seed(root, Some(&focus), test);
+    let focus = record(root, "focus", GREP_A);
+    let test = record(root, "full", "true");
+    seed(root, Some(&focus), &test);
     fs::remove_file(root.join("calls.txt")).unwrap();
-    assert_eq!(seed(root, Some(&focus), test), found(None, 2));
+    assert_eq!(seed(root, Some(&focus), &test), found(&[], 2));
     assert_eq!(focus_calls(root), 1);
     assert_eq!(full_calls(root), 0);
 }
@@ -290,9 +295,9 @@ fn a_bug_the_focus_misses_is_detected_by_the_full_checks_and_not_remembered() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = "echo focus >> calls.txt && true";
-    let test = format!("echo full >> calls.txt && {GREP_A}");
-    assert_eq!(seed(root, Some(focus), &test), found(None, 2));
+    let focus = record(root, "focus", "true");
+    let test = record(root, "full", GREP_A);
+    assert_eq!(seed(root, Some(&focus), &test), found(&[], 2));
     assert!(full_calls(root) > 0);
     assert!(!root.join(".det/verdicts.json").exists());
 }
@@ -303,11 +308,11 @@ fn a_survivor_of_both_the_focus_and_the_full_checks_is_not_remembered() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = "echo focus >> calls.txt && true";
-    let test = "echo full >> calls.txt && true";
+    let focus = record(root, "focus", "true");
+    let test = record(root, "full", "true");
     assert_eq!(
-        seed(root, Some(focus), test),
-        found(Some("src/a.py:1 `>=` → `>`"), 1)
+        seed(root, Some(&focus), &test),
+        found(&["src/a.py:1 `>=` → `>`", "src/a.py:1 `1` → `2`"], 2)
     );
     assert!(!root.join(".det/verdicts.json").exists());
 }
@@ -318,9 +323,9 @@ fn a_focus_that_fails_on_the_unchanged_project_is_not_used_for_its_file() {
     let root = dir.path();
     put(root, "src/a.py", SOURCE);
     put(root, "tests/t.py", "t\n");
-    let focus = "echo focus >> calls.txt && false";
-    let test = format!("echo full >> calls.txt && {GREP_A}");
-    assert_eq!(seed(root, Some(focus), &test), found(None, 2));
+    let focus = record(root, "focus", "false");
+    let test = record(root, "full", GREP_A);
+    assert_eq!(seed(root, Some(&focus), &test), found(&[], 2));
     assert_eq!(focus_calls(root), 1);
     assert!(full_calls(root) > 0);
     assert!(!root.join(".det/verdicts.json").exists());
