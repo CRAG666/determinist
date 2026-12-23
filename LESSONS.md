@@ -37,6 +37,12 @@ that shows about the tool, with the evidence, and what the Rust version should d
 | Text seeding finds few places to change in Rust. | Bugs seeded per module: 33 in 126 lines (state), 69 in 221 (parser), 19 in 139 (graph). Iterator chains have few spaced operators, and a lifetime such as `'a` is read as the start of a string, which hides the rest of the line. | Seed on the syntax tree by default, and add Rust changes: `Some`/`None`, `Ok`/`Err`, `true`/`false`, dropping `!`, `min`/`max`. |
 | `det run` starts with a task file that does not exist. | The person launched task 04 before its file was written; the run began anyway and had to be killed. | Refuse to start when the task file is missing. |
 
+## Requirements added by the owner
+
+| Requirement | Evidence | Design for the Rust det |
+|---|---|---|
+| Strict typing is a gate, on by default, and can be turned off. For Python, mypy or a better tool. | `examples/library_py` passes `ty check`, which is in its `static` command, but `basedpyright` 1.40.2 reports 4 errors and 26 warnings on `library.py` and `api.py`. The current gate does not enforce strict typing. | A `types` entry under `[check]`: a command, or `false` to turn it off. `det` refuses a `det.toml` that has neither, and names the usual command for the project's language: `basedpyright` or `mypy --strict` for Python, `tsc --noEmit --strict` for TypeScript. It runs in green and refactor, before seeded bugs, so code that passes its tests but not its types is not done. |
+
 ## Cost so far
 
 | Task | Sessions | Output tokens | Cost | Disputes | Survivors |
