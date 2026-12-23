@@ -41,7 +41,7 @@ pub fn seed(
 
 fn clear(root: &Path) -> io::Result<()> {
     match fs::remove_dir_all(root.join(".det/copies")) {
-        Err(err) if err.kind() != io::ErrorKind::NotFound => Err(err),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
@@ -83,8 +83,8 @@ fn run(
     });
     let mut flags = vec![true; bugs.len()];
     for result in results {
-        for (idx, found) in result? {
-            flags[idx] = found;
+        for (index, found) in result? {
+            flags[index] = found;
         }
     }
     let survivors = bugs
@@ -172,8 +172,8 @@ fn work(
 ) -> io::Result<Vec<(usize, bool)>> {
     let mut done = Vec::new();
     loop {
-        let idx = next.fetch_add(1, Ordering::SeqCst);
-        let Some(bug) = bugs.get(idx) else {
+        let index = next.fetch_add(1, Ordering::SeqCst);
+        let Some(bug) = bugs.get(index) else {
             return Ok(done);
         };
         announce(&bug.label);
@@ -181,6 +181,6 @@ fn work(
         stamp::write(&target, &bug.text)?;
         let found = detected(copy);
         stamp::write(&target, &bug.original)?;
-        done.push((idx, found));
+        done.push((index, found));
     }
 }

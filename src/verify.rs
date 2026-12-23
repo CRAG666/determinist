@@ -44,10 +44,10 @@ pub fn globs(config: &Config) -> Globs {
     }
 }
 
-fn snapshot(root: &Path, dir: &str, paths: Vec<PathBuf>) -> io::Result<()> {
-    let base = root.join(".det").join(dir);
+fn snapshot(root: &Path, directory: &str, paths: Vec<PathBuf>) -> io::Result<()> {
+    let base = root.join(".det").join(directory);
     match fs::remove_dir_all(&base) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
         _ => {}
     }
     for path in paths {
@@ -79,7 +79,7 @@ pub fn refactor_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)
 fn changed_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)>, base: &str) -> usize {
     let mut paths = files::files(root, &config.src);
     if let Some((path, _)) = edited
-        && !paths.iter().any(|p| p.as_path() == path)
+        && !paths.iter().any(|candidate| candidate.as_path() == path)
     {
         paths.push(path.to_path_buf());
     }
@@ -88,13 +88,15 @@ fn changed_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)>, ba
         .iter()
         .map(|path| {
             let text = match edited {
-                Some((p, t)) if p == path.as_path() => t.to_string(),
+                Some((edited_path, edited_text)) if edited_path == path.as_path() => {
+                    edited_text.to_string()
+                }
                 _ => fs::read_to_string(path).unwrap_or_default(),
             };
             let original = path
                 .strip_prefix(root)
                 .ok()
-                .and_then(|r| fs::read_to_string(start.join(r)).ok());
+                .and_then(|relative| fs::read_to_string(start.join(relative)).ok());
             mutate::new_lines(original.as_deref(), &text).len()
         })
         .sum()
@@ -105,9 +107,9 @@ pub fn tests_changed(root: &Path, config: &Config) -> bool {
     if !base.is_dir() {
         return true;
     }
-    let g = globs(config);
+    let globs = globs(config);
     files::files(&base, &config.tests).iter().any(|copy| {
-        if files::kind_of(&base, &g, copy) != Some(Kind::Tests) {
+        if files::kind_of(&base, &globs, copy) != Some(Kind::Tests) {
             return false;
         }
         let Ok(rel) = copy.strip_prefix(&base) else {
@@ -118,23 +120,23 @@ pub fn tests_changed(root: &Path, config: &Config) -> bool {
 }
 
 pub fn fix(root: &Path, config: &Config) -> io::Result<()> {
-    let Some(cmd) = &config.fix else {
+    let Some(command) = &config.fix else {
         return Ok(());
     };
-    let g = globs(config);
-    let open = files::unsealed(root, &g);
-    let noted: Vec<PathBuf> = files::guarded(root, &g)
+    let globs = globs(config);
+    let open = files::unsealed(root, &globs);
+    let noted: Vec<PathBuf> = files::guarded(root, &globs)
         .into_iter()
-        .filter(|p| !open.contains(p))
+        .filter(|path| !open.contains(path))
         .collect();
     exec::run(
-        cmd,
+        command,
         root,
         Some(Duration::from_secs(config.limits.check_seconds)),
         &[],
     );
     for path in noted {
-        files::seal(root, &g, Some(&path))?;
+        files::seal(root, &globs, Some(&path))?;
     }
     Ok(())
 }
@@ -145,13 +147,13 @@ pub fn mutant_timeout(config: &Config, seconds: f64) -> Duration {
 }
 
 fn run_check(root: &Path, config: &Config, name: &str, limit: Duration) -> Judged {
-    let Some(cmd) = checks::command(config, name) else {
+    let Some(command) = checks::command(config, name) else {
         return Judged::Passed;
     };
-    let out = exec::run(&cmd, root, Some(limit), &[]);
-    if out.timed_out {
+    let output = exec::run(&command, root, Some(limit), &[]);
+    if output.timed_out {
         Judged::Slow
-    } else if out.passed {
+    } else if output.passed {
         Judged::Passed
     } else {
         Judged::Failed
@@ -203,8 +205,8 @@ fn focus_run(
     source: &Path,
     limit: Duration,
 ) -> Option<exec::Outcome> {
-    let cmd = focus_command(config, source)?;
-    Some(exec::run(&cmd, root, Some(limit), &[]))
+    let command = focus_command(config, source)?;
+    Some(exec::run(&command, root, Some(limit), &[]))
 }
 
 fn belongs(test: &Path, stem: &str) -> bool {
@@ -234,7 +236,7 @@ pub fn verdict_key(root: &Path, config: &Config, source: &Path, seeded: &str) ->
         hasher
             .finalize()
             .iter()
-            .map(|b| format!("{b:02x}"))
+            .map(|byte| format!("{byte:02x}"))
             .collect(),
     )
 }
@@ -255,7 +257,7 @@ pub fn remember(root: &Path, key: &str) -> io::Result<()> {
 }
 
 pub fn remembered(root: &Path, key: &str) -> bool {
-    read_verdicts(root).iter().any(|k| k == key)
+    read_verdicts(root).iter().any(|stored| stored == key)
 }
 
 fn changed(originals: &[(PathBuf, String)]) -> Option<(PathBuf, String)> {
@@ -280,7 +282,7 @@ pub fn seed_code(
         let original = path
             .strip_prefix(root)
             .ok()
-            .and_then(|r| fs::read_to_string(verified.join(r)).ok());
+            .and_then(|relative| fs::read_to_string(verified.join(relative)).ok());
         let text = fs::read_to_string(path).unwrap_or_default();
         Some(mutate::new_lines(original.as_deref(), &text))
     };
@@ -292,7 +294,7 @@ pub fn seed_code(
         .collect();
     let focused: BTreeSet<PathBuf> = paths
         .iter()
-        .filter(|path| focus_run(root, config, path, limit).is_some_and(|out| out.passed))
+        .filter(|path| focus_run(root, config, path, limit).is_some_and(|outcome| outcome.passed))
         .cloned()
         .collect();
     let mut timeouts = 0;
@@ -302,11 +304,14 @@ pub fn seed_code(
                 && focused.contains(&path)
             {
                 let key = verdict_key(root, config, &path, &text);
-                if key.as_deref().is_some_and(|k| remembered(root, k)) {
+                if key
+                    .as_deref()
+                    .is_some_and(|verdict| remembered(root, verdict))
+                {
                     return true;
                 }
                 if focus_run(root, config, &path, limit)
-                    .is_some_and(|out| !out.passed && !out.timed_out)
+                    .is_some_and(|outcome| !outcome.passed && !outcome.timed_out)
                 {
                     if let Some(key) = &key {
                         let _ = remember(root, key);
@@ -365,12 +370,15 @@ fn write_survivors(root: &Path, survivors: &[String]) -> io::Result<()> {
     let file = survivors_file(root);
     if survivors.is_empty() {
         return match fs::remove_file(&file) {
-            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
             _ => Ok(()),
         };
     }
     fs::create_dir_all(root.join(".det"))?;
-    let text: String = survivors.iter().map(|s| format!("{s}\n")).collect();
+    let text: String = survivors
+        .iter()
+        .map(|survivor| format!("{survivor}\n"))
+        .collect();
     fs::write(file, text)
 }
 
@@ -391,7 +399,7 @@ pub fn seed_code_in_copies(
         let original = path
             .strip_prefix(root)
             .ok()
-            .and_then(|r| fs::read_to_string(verified.join(r)).ok());
+            .and_then(|relative| fs::read_to_string(verified.join(relative)).ok());
         let text = fs::read_to_string(path).unwrap_or_default();
         Some(mutate::new_lines(original.as_deref(), &text))
     };
@@ -403,7 +411,7 @@ pub fn seed_code_in_copies(
         .collect();
     let focused: BTreeSet<PathBuf> = paths
         .iter()
-        .filter(|path| focus_run(root, config, path, limit).is_some_and(|out| out.passed))
+        .filter(|path| focus_run(root, config, path, limit).is_some_and(|outcome| outcome.passed))
         .cloned()
         .collect();
     let timeouts = AtomicUsize::new(0);
@@ -412,11 +420,14 @@ pub fn seed_code_in_copies(
             && focused.contains(&path)
         {
             let key = verdict_key(root, config, &path, &text);
-            if key.as_deref().is_some_and(|k| remembered(root, k)) {
+            if key
+                .as_deref()
+                .is_some_and(|verdict| remembered(root, verdict))
+            {
                 return true;
             }
             if focus_run(copy, config, &path, limit)
-                .is_some_and(|out| !out.passed && !out.timed_out)
+                .is_some_and(|outcome| !outcome.passed && !outcome.timed_out)
             {
                 if let Some(key) = &key {
                     let _ = remember(root, key);
@@ -445,8 +456,8 @@ pub fn seed_code_in_copies(
         &announce,
         &detected,
     )
-    .map_err(|e| e.to_string())?;
-    write_survivors(root, &outcome.survivors).map_err(|e| e.to_string())?;
+    .map_err(|error| error.to_string())?;
+    write_survivors(root, &outcome.survivors).map_err(|error| error.to_string())?;
     Ok(Report {
         survivors: outcome.survivors,
         count: outcome.count,
@@ -468,8 +479,8 @@ pub fn seed_in_copies(
 ) -> Result<Report, String> {
     let jobs = match fs::read_to_string(root.join("det.toml")) {
         Ok(text) => config::jobs(&text)?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => 4,
-        Err(e) => return Err(e.to_string()),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => 4,
+        Err(error) => return Err(error.to_string()),
     };
     seed_code_in_copies(root, config, phase, everything, seconds, jobs)
 }
@@ -479,26 +490,26 @@ pub fn seed_spec(root: &Path, config: &Config, seconds: f64) -> Result<Option<Se
     if !dot.exists() {
         return Ok(None);
     }
-    let kept = fs::read_to_string(&dot).map_err(|e| e.to_string())?;
+    let kept = fs::read_to_string(&dot).map_err(|error| error.to_string())?;
     let verified = graph::read(&kept)?;
     let paths: Vec<PathBuf> = files::files(root, &config.spec)
         .into_iter()
-        .filter(|p| p.to_string_lossy().ends_with(".tla"))
+        .filter(|path| path.to_string_lossy().ends_with(".tla"))
         .collect();
     let limit = mutant_timeout(config, seconds);
     let mut detected = || {
         let _ = fs::remove_file(&dot);
-        let out = checks::model_check(root, config, limit);
-        !out.passed
+        let outcome = checks::model_check(root, config, limit);
+        !outcome.passed
             || !dot.exists()
             || fs::read_to_string(&dot)
                 .ok()
-                .and_then(|t| graph::read(&t).ok())
-                .is_some_and(|g| seeding::only_restricts(&g, &verified))
+                .and_then(|text| graph::read(&text).ok())
+                .is_some_and(|candidate_graph| seeding::only_restricts(&candidate_graph, &verified))
     };
     let every_line = |_: &Path| None::<BTreeSet<usize>>;
     let result = first_survivor(root, &paths, Rules::Spec, &every_line, false, &mut detected);
-    fs::write(&dot, &kept).map_err(|e| e.to_string())?;
+    fs::write(&dot, &kept).map_err(|error| error.to_string())?;
     let seeded = result?;
     Ok(Some(Seeding {
         survivor: seeded.survivor,

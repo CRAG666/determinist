@@ -29,36 +29,37 @@ pub struct Setup<'a> {
     pub orchestrated: bool,
 }
 
-pub fn run(setup: &Setup, out: &mut dyn Write) -> i32 {
-    match drive(setup, out) {
+pub fn run(setup: &Setup, output: &mut dyn Write) -> i32 {
+    match drive(setup, output) {
         Ok(code) => code,
         Err(error) => {
-            let _ = writeln!(out, "[det] {error}");
+            let _ = writeln!(output, "[det] {error}");
             1
         }
     }
 }
 
-fn refuse(out: &mut dyn Write, message: impl std::fmt::Display) -> io::Result<i32> {
-    writeln!(out, "[det] {message}")?;
+fn refuse(output: &mut dyn Write, message: impl std::fmt::Display) -> io::Result<i32> {
+    writeln!(output, "[det] {message}")?;
     Ok(1)
 }
 
 fn on_path(program: &str) -> bool {
-    std::env::var_os("PATH")
-        .is_some_and(|paths| std::env::split_paths(&paths).any(|dir| dir.join(program).is_file()))
+    std::env::var_os("PATH").is_some_and(|paths| {
+        std::env::split_paths(&paths).any(|directory| directory.join(program).is_file())
+    })
 }
 
 fn answer(det: &Path, root: &Path, request: Request) -> io::Result<Reply> {
     let given = PathBuf::from(&request.cwd);
-    let dir = if given.starts_with(root) {
+    let directory = if given.starts_with(root) {
         given
     } else {
         root.to_path_buf()
     };
     let mut child = Command::new(det)
         .args(&request.argv)
-        .current_dir(dir)
+        .current_dir(directory)
         .env("DET_ORCHESTRATED", "1")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -85,30 +86,30 @@ fn may_not_edit(state: State, kind: files::Kind) -> bool {
     !editable(state, mapped)
 }
 
-fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
+fn drive(setup: &Setup, output: &mut dyn Write) -> io::Result<i32> {
     let root = setup.root;
     let config = setup.config;
     if setup.orchestrated {
-        return refuse(out, "`det run` is already driving this session");
+        return refuse(output, "`det run` is already driving this session");
     }
     let Some(agent) = &config.agent else {
-        return refuse(out, "det.toml has no [agent] table");
+        return refuse(output, "det.toml has no [agent] table");
     };
     let task = setup.task.unwrap_or(&agent.task);
     if !root.join(task).is_file() {
-        return refuse(out, format!("there is no task file at {task}"));
+        return refuse(output, format!("there is no task file at {task}"));
     }
     taskfile::remember(root, task)?;
     let task_text = fs::read_to_string(root.join(task))?;
     if let Some(message) = examples::contradictions(&examples::parse(&task_text)).first() {
-        return refuse(out, message);
+        return refuse(output, message);
     }
     let behaved = !behaviours::listed(&task_text).is_empty();
     let socket = root.join(".det").join("socket");
     if agent.sandbox {
         if !on_path("bwrap") {
             return refuse(
-                out,
+                output,
                 "the sandbox needs bubblewrap (bwrap): install it, or set `sandbox = false` under [agent]",
             );
         }
@@ -139,14 +140,14 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
         let phase = record.state.phase;
         let gate = gates::judge(root, config, &record)?;
         for line in &gate.lines {
-            writeln!(out, "{line}")?;
+            writeln!(output, "{line}")?;
         }
         match gate.verdict {
-            Verdict::Refuse(message) => return refuse(out, message),
+            Verdict::Refuse(message) => return refuse(output, message),
             Verdict::Advance(event) => {
                 let Some(next) = gates::apply(root, config, event, None)? else {
                     return refuse(
-                        out,
+                        output,
                         format!(
                             "{}: the gate passed but the phase did not move",
                             phase.name()
@@ -156,7 +157,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 let now = next.state.phase;
                 if now != phase {
                     writeln!(
-                        out,
+                        output,
                         "[det] phase: {} – only {} can be edited",
                         now.name(),
                         guard::kinds(now)
@@ -167,12 +168,12 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                     red_passed = event == Event::NewTestsPassed;
                 }
                 if phase == Phase::Refactor && red_passed {
-                    return complete(out, sessions, tokens, cost);
+                    return complete(output, sessions, tokens, cost);
                 }
             }
             Verdict::Fail(reason) => {
                 if reason == "nothing fails: write a failing test first" && (behaved || level > 0) {
-                    return complete(out, sessions, tokens, cost);
+                    return complete(output, sessions, tokens, cost);
                 }
                 let efforts = agent
                     .phase_efforts
@@ -181,7 +182,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 if level == efforts.len() {
                     let last = efforts.last().map_or("", String::as_str);
                     return refuse(
-                        out,
+                        output,
                         format!(
                             "{}: {reason}, even at effort {last}. A person has to look",
                             phase.name()
@@ -233,8 +234,9 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                         root.join(".opencode").join("plugins"),
                         setup.det.to_path_buf(),
                     ];
-                    if let Some(dir) = setup.det.parent() {
-                        read_only.extend(["hooks", "pi", "opencode"].map(|name| dir.join(name)));
+                    if let Some(directory) = setup.det.parent() {
+                        read_only
+                            .extend(["hooks", "pi", "opencode"].map(|name| directory.join(name)));
                     }
                     for path in files::guarded(root, &globs) {
                         let blocked = files::kind_of(root, &globs, &path)
@@ -257,7 +259,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 let restored = files::restore(root, &globs)?;
                 if !restored.is_empty() {
                     writeln!(
-                        out,
+                        output,
                         "[det] restored after shell writes: {}",
                         restored.join(", ")
                     )?;
@@ -268,7 +270,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                         .len()
                         .saturating_sub(config.limits.output_lines as usize)..];
                     return refuse(
-                        out,
+                        output,
                         format!("the agent command failed:\n{}", tail.join("\n")),
                     );
                 }
@@ -302,7 +304,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 }
                 store::log(root, phase, event)?;
                 writeln!(
-                    out,
+                    output,
                     "[det] {}: session at effort {effort} – {seconds} s{shown}",
                     phase.name()
                 )?;
@@ -316,9 +318,9 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
     }
 }
 
-fn complete(out: &mut dyn Write, sessions: u64, tokens: u64, cost: f64) -> io::Result<i32> {
+fn complete(output: &mut dyn Write, sessions: u64, tokens: u64, cost: f64) -> io::Result<i32> {
     writeln!(
-        out,
+        output,
         "[det] complete: {sessions} sessions, {tokens} output tokens, ${cost:.4}"
     )?;
     Ok(0)

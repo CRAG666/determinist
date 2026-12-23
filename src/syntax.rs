@@ -131,10 +131,13 @@ fn inspect(node: Node, text: &str, edits: &mut Vec<Edit>) {
     if matches!(kind, "integer_literal" | "integer") {
         let literal = source(node, text);
         let digits_end = literal
-            .find(|c: char| !(c.is_ascii_digit() || c == '_'))
+            .find(|character: char| !(character.is_ascii_digit() || character == '_'))
             .unwrap_or(literal.len());
         let (digits, suffix) = literal.split_at(digits_end);
-        let digits: String = digits.chars().filter(|c| *c != '_').collect();
+        let digits: String = digits
+            .chars()
+            .filter(|character| *character != '_')
+            .collect();
         let radix = suffix.starts_with(['x', 'X', 'b', 'B', 'o', 'O']);
         if let Ok(value) = digits.parse::<u128>()
             && !radix
