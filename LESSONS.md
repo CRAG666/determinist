@@ -70,6 +70,7 @@ and the seeded bug. Each change below keeps that.
 | Constants that do not matter get pinned by tests. | A constants file that only a person edits and that is not seeded. | The rule is fixed and the agent cannot use it as a way out. |
 | Red never ends. | The contract numbers its behaviours; red is complete when each number has a test with that number in its name. | It is a count, not the model's opinion on whether something is missing. |
 | The effort ladder climbs while the agent makes progress. | Raise the effort only when the failure's hash equals the previous one. | Comparing two hashes is a computation. |
+| The stop hook's gate eats the session's time: in tasks 04 and 15 a refactor session was cut off at 900 s while `det` seeded bugs for the hook, then repeated one effort level up. | Do not count time spent inside `det` against the session. In the hook, seed the known survivors first; the full seeding stays with `det run`. With stored verdicts the whole gate becomes cheap to repeat. | The gate that decides is still the full one `det run` runs after the session. |
 
 The first two give most of the gain. The red one matters most in another way: "is
 anything missing?" is the only decision in the cycle that a model takes today.
