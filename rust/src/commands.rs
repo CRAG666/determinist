@@ -5,12 +5,14 @@ use serde_json::json;
 
 use crate::checks;
 use crate::config::Config;
+use crate::cost;
 use crate::files;
 use crate::gates::{self, Gate, Verdict};
 use crate::state::{Event, Phase, attempts_used};
 use crate::store::{self, Record};
 use crate::taskfile;
 use crate::verify;
+use crate::worktasks;
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Output {
@@ -47,6 +49,9 @@ fn run(
         "hypothesis" => hypothesis(root, config, argument),
         "mutate" => mutate(root, config),
         "trust" => trust(root, config, orchestrated),
+        "task" => task(root, config, argument),
+        "spent" => spent(root, config, argument),
+        "cost" => Ok(ok(cost::line(&cost::totals(root)))),
         other => Ok(refusal(&format!("unknown command: {other}"))),
     }
 }
@@ -257,6 +262,37 @@ fn mutate(root: &Path, config: &Config) -> io::Result<Output> {
             )))
         }
     }
+}
+
+fn task(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
+    let words: Vec<&str> = argument.split_whitespace().collect();
+    match words.as_slice() {
+        ["start", name] => match worktasks::start(root, name) {
+            Ok(path) => Ok(ok(format!("[det] task {name}: work in {}", path.display()))),
+            Err(message) => Ok(refusal(&message)),
+        },
+        ["accept", name] => match worktasks::accept(root, config, name) {
+            Ok(()) => Ok(ok(format!("[det] task {name}: accepted"))),
+            Err(message) => Ok(refusal(&message)),
+        },
+        _ => Ok(refusal("usage: det task start NAME | det task accept NAME")),
+    }
+}
+
+fn spent(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
+    let mut parts = argument.splitn(3, ' ');
+    let tokens = parts.next().and_then(|text| text.parse::<u64>().ok());
+    let usd = parts
+        .next()
+        .and_then(|text| text.parse::<f64>().ok())
+        .filter(|usd| usd.is_finite());
+    let (Some(tokens), Some(usd)) = (tokens, usd) else {
+        return Ok(refusal("usage: det spent TOKENS USD [NOTE]"));
+    };
+    let note = parts.next().unwrap_or_default();
+    let phase = current(root, config)?.state.phase;
+    cost::spent(root, phase, tokens, usd, note)?;
+    Ok(ok(cost::line(&cost::totals(root))))
 }
 
 fn trust(root: &Path, config: &Config, orchestrated: bool) -> io::Result<Output> {

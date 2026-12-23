@@ -8,7 +8,7 @@ use det::{commands, config, exec, hooks, relay, run};
 use serde_json::Value;
 
 const USAGE: &str = "usage: det COMMAND [ARGUMENT]";
-const COMMANDS: [&str; 9] = [
+const COMMANDS: [&str; 12] = [
     "status",
     "test",
     "next",
@@ -18,6 +18,9 @@ const COMMANDS: [&str; 9] = [
     "hypothesis",
     "dispute",
     "run",
+    "task",
+    "spent",
+    "cost",
 ];
 const HOOKS: [&str; 5] = ["guard", "edited", "shell", "prompt", "stop"];
 
@@ -114,7 +117,8 @@ fn command_call(args: &[String], cwd: &Path, orchestrated: bool) -> i32 {
             return 1;
         }
     };
-    let argument = args.get(1).map(String::as_str);
+    let joined = (args.len() > 1).then(|| args[1..].join(" "));
+    let argument = joined.as_deref();
     if args[0] == "run" {
         let det = env::current_exe().unwrap_or_default();
         let setup = run::Setup {
