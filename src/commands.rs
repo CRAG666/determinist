@@ -300,10 +300,16 @@ fn task(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
             if let Some(message) = contract_fault(root, config, file, &text) {
                 return Ok(refusal(&message));
             }
-            match worktasks::claim(root, name, &taskfile::front(&text).writes) {
-                Ok(()) => Ok(started(name)),
-                Err(message) => Ok(refusal(&message)),
+            if let Err(message) = worktasks::claim(root, name, &taskfile::front(&text).writes) {
+                return Ok(refusal(&message));
             }
+            let output = started(name);
+            if output.code != 0
+                && let Err(message) = worktasks::release(root, name)
+            {
+                return Ok(refusal(&message));
+            }
+            Ok(output)
         }
         ["accept", name] => {
             let accepted =
@@ -371,14 +377,27 @@ fn object(root: &Path, config: &Config, argument: &str) -> io::Result<Output> {
     if survivors.is_empty() {
         return Ok(refusal(&format!("no seeded bug survives at {place}")));
     }
+    let Some(keys) = survivors
+        .iter()
+        .map(|survivor| objections::key(root, survivor))
+        .collect::<Option<Vec<String>>>()
+    else {
+        return Ok(refusal(&format!(
+            "the code at {place} moved since bugs were last seeded: run `det test` and object to the bug at its new line"
+        )));
+    };
     let allowed = config.limits.objections as usize;
-    if objections::read(root).len() + survivors.len() > allowed {
+    let mut held: Vec<String> = objections::read(root).into_keys().collect();
+    held.extend(keys.iter().cloned());
+    held.sort();
+    held.dedup();
+    if held.len() > allowed {
         return Ok(refusal(&format!(
             "a task may leave {allowed} seeded bugs to a person and this would pass that: add the test, or remove the code"
         )));
     }
-    for survivor in &survivors {
-        objections::add(root, survivor, reason.trim())?;
+    for (survivor, key) in survivors.iter().zip(&keys) {
+        objections::add(root, key, reason.trim())?;
         store::log(
             root,
             phase,

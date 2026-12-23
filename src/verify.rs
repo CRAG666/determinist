@@ -460,10 +460,10 @@ pub fn reseed_known(
 ) -> Result<Report, String> {
     let known: BTreeSet<String> = known_survivors(root)
         .iter()
-        .map(|survivor| objections::key(survivor))
+        .map(|survivor| objections::loose(survivor))
         .collect();
     let mut bugs = code_bugs(root, config, true).map_err(|error| error.to_string())?;
-    bugs.retain(|bug| known.contains(&objections::key(&bug.label)));
+    bugs.retain(|bug| known.contains(&objections::loose(&bug.label)));
     report(
         root,
         config,

@@ -299,7 +299,6 @@ fn task_accept_releases_the_claim() {
 }
 
 #[test]
-#[ignore = "library bug: a start that fails after claiming leaves the claim, and it blocks other tasks"]
 fn failed_start_does_not_leave_a_claim() {
     let (_directory, root) = project();
     task_file(&root, "TASK.md", "src/a.rs");

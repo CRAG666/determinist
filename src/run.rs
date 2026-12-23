@@ -127,7 +127,7 @@ fn signature(reason: &str, gate: &Gate, survivors: &[String]) -> String {
             .filter(|line| line.starts_with("[det] "))
             .cloned(),
     );
-    parts.extend(survivors.iter().map(|survivor| objections::key(survivor)));
+    parts.extend(survivors.iter().map(|survivor| objections::loose(survivor)));
     files::hash(parts.join("\n").as_bytes())
 }
 
@@ -328,7 +328,7 @@ impl Driver<'_> {
                     let again: Vec<&String> = survivors
                         .iter()
                         .filter(|survivor| {
-                            ladder.last_survivors.contains(&objections::key(survivor))
+                            ladder.last_survivors.contains(&objections::loose(survivor))
                         })
                         .collect();
                     if !again.is_empty() {
@@ -349,7 +349,7 @@ impl Driver<'_> {
                     ladder.last_failure = Some(failure);
                     ladder.last_survivors = survivors
                         .iter()
-                        .map(|survivor| objections::key(survivor))
+                        .map(|survivor| objections::loose(survivor))
                         .collect();
                 }
             }
