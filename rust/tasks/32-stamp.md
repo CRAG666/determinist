@@ -15,19 +15,19 @@ new tests go in a new file. No crate may be added.
 
 ## Behaviours
 
-- B01: `det::stamp::write(path: &Path, text: &str) -> std::io::Result<()>` writes the
+- B3201: `det::stamp::write(path: &Path, text: &str) -> std::io::Result<()>` writes the
   text to the file. When the file did not exist before, that is all.
-- B02: when the file existed, `write` reads its modification time before writing, and
+- B3202: when the file existed, `write` reads its modification time before writing, and
   after writing reads it again; while the new time's whole second is not later than
   the old one's, it sleeps for `det::constants::STAMP_RETRY` and writes again. It
   returns once the file's modification time is in a later whole second than before.
-- B03: `write` does not wait before the first write: called on a file that is already
+- B3203: `write` does not wait before the first write: called on a file that is already
   in an earlier second than the clock, it returns without sleeping a whole second.
-- B04: `det::files::restore`, `det::seeding::first_survivor` with `wait_for_clock`
+- B3204: `det::files::restore`, `det::seeding::first_survivor` with `wait_for_clock`
   true, `det::seeding::recover` and `det::copies::seed` write through
   `det::stamp::write`, and none of the three modules keeps code of its own that reads
   a modification time or sleeps.
-- B05: no source file other than `src/constants.rs` holds the length of that pause.
+- B3205: no source file other than `src/constants.rs` holds the length of that pause.
 
 ## Tests
 
