@@ -110,6 +110,7 @@ Each row is a lesson implemented by the Rust det on its own source, one task eac
 | 27 | seeding bugs on the syntax tree, Rust and Python | 10 | $0.130 |
 | 29 | the task file drives the cycle: contract check, bounded red, own step limit | 7 | $0.123 |
 | 31 | constants file, accepted tests protected in red, approvals per tool call, a limit in refactor | 3 | $0.044 |
+| 30 | the operator's commands: `det task start`, `det task accept`, `det spent`, `det cost` | 6 | $0.073 |
 
 Task 31 was the first written with numbered behaviours. It took three sessions and
 ended without the closing red session that every earlier task paid for.
@@ -125,6 +126,7 @@ Kept apart on purpose: these go into one more round after the plan above is done
 | The tool that drives a project has to be frozen by hand. | To use the Rust det on its own source, a copy of the binary and of the hooks was made in a separate directory, so that rebuilding the crate could not change the tool in the middle of a run. | A `det` that is installed once and versioned: the run records which build drove it. |
 | A constant with no observable effect stalls a task. | Task 20: the bug `5` → `6` in a five-millisecond wait survived two refactor sessions of 20 minutes each. No test can tell five milliseconds from six. | Covered by the constants file in the plan; until then the only way out is to rewrite the line without a number. |
 | Two tasks changed the same file without being told about each other. | Task 23 needed a command's exit code and added `run_coded` to `src/exec.rs`; task 26 added the memory limit to the same function. Both passed their gates alone; the merge conflicted and the orchestrator resolved it by hand. | A task declares the files it may write, and `det` refuses to start two tasks whose write sets overlap. A contract that needs something from another module must say so, so that it is planned and not improvised. |
+| A surviving bug can be telling the truth about the contract. | Task 22 stopped after six sessions on `<=` → `<` in a wait before a write. The contract asked for that wait and also for a check of the file's stamp after the write. The check alone guarantees the result, so the wait was redundant and no test could miss it. The person removed the wait; `det`'s message had said it: "remove it if nothing requires it". | When the same survivor outlasts a session, say so in the stop message and suggest that the code may be redundant. The agent could not remove it because the contract required it: let a session report "the contract requires code no test can pin" as a kind of dispute. |
 
 ## Cost so far
 
