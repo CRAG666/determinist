@@ -20,4 +20,4 @@ efforts = ["low", "medium", "high"]
 red = ["medium", "high"]
 
 [limits]
-step_lines = 200
+step_lines = 260

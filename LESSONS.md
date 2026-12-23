@@ -1,0 +1,47 @@
+# Lessons from porting det with det
+
+`det` (Python) drives its own rewrite in Rust: a person writes the spec and one task file
+per module, and `det run` has Claude Haiku implement each task. This file records what
+that shows about the tool, with the evidence, and what the Rust version should do about it.
+
+## What worked
+
+| Observation | Evidence |
+|---|---|
+| A cheap model finishes a specified module in one short green session. | Task 01: 3 sessions, 10 953 output tokens, $0.024. 126 lines, 32 of 32 spec states, 33 seeded bugs detected. |
+| Disputes catch wrong tests instead of bending the code. | Task 02: green disputed twice. Once the tests did not compile (`"#` inside `r#"..."#`), once a test contradicted the task's sorting rule. Red corrected both. |
+| Shell writes are undone and the agent recovers. | Task 02: `src/lib.rs` changed by a shell command in green, restored twice, then edited with the edit tool. |
+| The line limit is enforced before the edit happens. | Task 02: two edits refused at 258 and 201 lines; the agent then fit the parser in 188. |
+| Real Claude Code sessions work inside the bubblewrap sandbox. | Tasks 01 and 02 ran with `sandbox = true`. |
+| Seeded bugs find untested code in a module with no spec behind it. | Task 02 (a parser, outside the TLA+ spec): two survivors, `src/tla.rs:93` and `:108`. Each was closed in one refactor session; the last run seeded 69 bugs and all were detected. |
+| Seeded spec bugs force a tighter spec. | `spec/Det.tla` first let a dispute survive into the spec phase; the surviving mutant showed it. |
+
+## What to change in the Rust det
+
+| Problem | Evidence | Change |
+|---|---|---|
+| The step limit is one number for the whole project. | A 188-line parser against a limit of 200: two refused edits and extra turns. | Let a task file set its own limit, and report the size of the largest refused edit so the person can split the task. |
+| Red is satisfied by tests that do not compile. | Task 02 advanced to green on a compile error in the test file itself, and spent a green session and a dispute to find out. | In red, tell "the tests are broken" from "the behaviour is missing". For compiled languages, a `build` check that must pass on the tests' own syntax before red can advance. |
+| Approvals are never cleared. | `approved` in `.det/state.json` holds many repeated entries for `tests/tla.rs`: the guard approved edits that the agent's tool then failed to apply. | Tie an approval to one tool call id, and drop the rest when the phase changes. |
+| Seeding bugs changes the working tree. | A `cargo test` run by hand during refactor failed on a seeded bug. Anything that reads the tree then sees wrong code. | Seed bugs in a copy of the project. That also allows several mutants at once. |
+| `PWD` did not follow the working directory. | pi looked for `TASK.md` in the directory `det run` was started from. Fixed in the Python det. | Set `PWD` wherever a command is started. |
+| The agent can read the tool's source. | A free model spent a whole red session reading `det` to understand the phase. | A compiled binary removes this. Keep the prompts self-sufficient. |
+| Every run ends with a red session that adds nothing. | Tasks 01 and 02 each paid one session to learn that no test was missing. | Let the task file list its required behaviours, and skip the last red session when each one has a test. |
+| A spec cannot pin its own initial values. | `attempts = 0` in `Init` mutated to `1` and no invariant could notice. The spec was rewritten to count down from a constant in the `.cfg`. | Document the pattern. Consider not seeding bugs in `Init`. |
+| Phase changes need action properties, not invariants. | A mutant that moved green to red without a dispute left every state valid. Only `[][...]_vars` properties caught it. | Document it with the `Det.tla` properties as the example. |
+| The effort ladder climbs when the agent is making progress. | Task 02 refactor: the low session fixed one surviving bug, the gate then showed a different one, and the phase was repeated at medium. A third survivor would have used the last level and a fourth would have stopped the run. | Raise the effort only when the same failure repeats. Report several survivors at once, not the first. |
+| Seeded bugs make tests pin incidental constants. | `src/tla.rs:93`: the survivor was the length of an excerpt in an error message, `take(12)`. The fix was a test that pins 12 characters. | Open: a way to keep such values out of seeding without a flag the agent can abuse, such as constants declared in a file the agent cannot edit. |
+| Refactor has no size limit. | `src/tla.rs` went from 188 lines in green to 221 after two refactor sessions. | Apply the step limit to refactor too, or report the growth. |
+
+## Cost so far
+
+| Task | Sessions | Output tokens | Cost | Disputes | Survivors |
+|---|---|---|---|---|---|
+| 01 state machine | 3 | 10 953 | $0.024 | 0 | 0 |
+| 02 TLC state parser | 7 | 47 487 | $0.071 | 2 | 2 |
+
+## Open questions
+
+- Whether the cycle holds on modules with input and output (files, processes, the
+  sandbox), where no TLA+ spec covers the behaviour and only tests and seeded bugs do.
+- How long seeding takes once the crate is large: each seeded bug recompiles the tests.
