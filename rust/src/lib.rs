@@ -1,3 +1,4 @@
+pub mod behaviours;
 pub mod checks;
 pub mod commands;
 pub mod config;
