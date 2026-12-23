@@ -3,7 +3,7 @@ use std::fs;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use det::graph::Graph;
 use det::mutate::Rules;
@@ -155,7 +155,7 @@ fn wait_for_clock_waits_past_the_file_mtime() {
         true
     })
     .unwrap();
-    assert!(seen[0] > mtime);
+    assert_eq!(seen[0], mtime + 1);
 }
 
 #[test]
@@ -297,6 +297,31 @@ fn files_are_restored_after_a_survivor() {
     assert_eq!(read(&a), A);
     assert_eq!(read(&b), B);
     assert!(!lock(root).exists());
+}
+
+#[test]
+fn file_already_holding_its_text_is_not_written() {
+    let dir = tempdir().unwrap();
+    let root = dir.path();
+    let a = put(root, "a.py", A);
+    let b = put(root, "b.py", B);
+    let old = UNIX_EPOCH + Duration::from_secs(1_000_000);
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&b)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
+    let got = seed(root, &[a.clone(), b.clone()], &mut || false).unwrap();
+    assert_eq!(
+        got,
+        Seeded {
+            survivor: Some(s("a.py:1 `>=` → `>`")),
+            count: 1,
+        }
+    );
+    assert_eq!(fs::metadata(&b).unwrap().modified().unwrap(), old);
+    assert_eq!(read(&b), B);
 }
 
 #[test]

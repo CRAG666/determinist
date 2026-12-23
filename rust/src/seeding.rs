@@ -196,9 +196,10 @@ fn put(path: &Path, text: &str, wait_for_clock: bool) -> io::Result<()> {
 
 fn wait_past(path: &Path) -> io::Result<()> {
     let mtime = seconds(fs::metadata(path)?.modified()?)?;
-    while seconds(SystemTime::now())? <= mtime {
-        thread::sleep(Duration::from_millis(50));
-    }
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?;
+    thread::sleep(Duration::from_secs(mtime + 1).saturating_sub(now));
     Ok(())
 }
 
