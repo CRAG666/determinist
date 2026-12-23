@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use crate::mutate::{Rules, mutants};
+use crate::stamp;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Outcome {
@@ -178,30 +178,9 @@ fn work(
         };
         announce(&bug.label);
         let target = copy.join(&bug.rel);
-        write_stamped(&target, &bug.text)?;
+        stamp::write(&target, &bug.text)?;
         let found = detected(copy);
-        write_stamped(&target, &bug.original)?;
+        stamp::write(&target, &bug.original)?;
         done.push((idx, found));
     }
-}
-
-fn seconds(time: SystemTime) -> io::Result<u64> {
-    Ok(time
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_secs())
-}
-
-fn modified_seconds(path: &Path) -> io::Result<u64> {
-    seconds(fs::metadata(path)?.modified()?)
-}
-
-fn write_stamped(path: &Path, text: &str) -> io::Result<()> {
-    let before = modified_seconds(path)?;
-    fs::write(path, text)?;
-    while modified_seconds(path)? <= before {
-        thread::sleep(Duration::from_millis(5));
-        fs::write(path, text)?;
-    }
-    Ok(())
 }

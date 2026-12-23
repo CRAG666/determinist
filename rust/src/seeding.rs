@@ -6,9 +6,9 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 
-use crate::files::write_later;
 use crate::graph::Graph;
 use crate::mutate::{Rules, mutants};
+use crate::stamp;
 
 const BUSY: &str = "another det process is seeding bugs in this project: wait for it";
 
@@ -193,7 +193,7 @@ fn put(path: &Path, text: &str, wait_for_clock: bool) -> io::Result<()> {
         return Ok(());
     }
     if wait_for_clock {
-        return write_later(path, || fs::write(path, text));
+        return stamp::write(path, text);
     }
     fs::write(path, text)
 }
