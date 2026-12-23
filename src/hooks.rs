@@ -41,7 +41,7 @@ fn fail(message: String) -> Answer {
 pub fn find_root(start: &Path) -> Option<PathBuf> {
     start
         .ancestors()
-        .find(|dir| dir.join("det.toml").is_file())
+        .find(|directory| directory.join("det.toml").is_file())
         .map(Path::to_path_buf)
 }
 
@@ -133,7 +133,7 @@ fn guard(event: &Value, home: &Path) -> Flow {
     let globs = verify::globs(&config);
     let name = file
         .file_name()
-        .and_then(|n| n.to_str())
+        .and_then(|os_name| os_name.to_str())
         .unwrap_or_default();
     let current = fs::read_to_string(&file).unwrap_or_default();
     let text = guard::proposed(
@@ -198,7 +198,11 @@ fn edited(event: &Value) -> Flow {
         &root,
         || gates::initial(&root, &config),
         |record| {
-            if let Some(index) = record.approved.iter().position(|p| *p == approval) {
+            if let Some(index) = record
+                .approved
+                .iter()
+                .position(|candidate| *candidate == approval)
+            {
                 record.approved.remove(index);
             }
         },

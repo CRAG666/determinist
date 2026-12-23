@@ -15,7 +15,7 @@ fn second_of(path: &Path) -> io::Result<u64> {
 }
 
 fn wait_past_mtime(path: &Path) -> io::Result<()> {
-    let since_epoch = |t: SystemTime| t.duration_since(UNIX_EPOCH).unwrap_or_default();
+    let since_epoch = |time: SystemTime| time.duration_since(UNIX_EPOCH).unwrap_or_default();
     let next = Duration::from_secs(since_epoch(fs::metadata(path)?.modified()?).as_secs() + 1);
     loop {
         let left = next.saturating_sub(since_epoch(SystemTime::now()));

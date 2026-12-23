@@ -21,8 +21,8 @@ pub struct Record {
 pub fn read(root: &Path) -> io::Result<Option<Record>> {
     match fs::read_to_string(root.join(".det").join("state.json")) {
         Ok(text) => Ok(Some(serde_json::from_str(&text)?)),
-        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-        Err(e) => Err(e),
+        Err(error) if error.kind() == ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -31,16 +31,19 @@ pub fn update<T>(
     initial: impl FnOnce() -> Record,
     change: impl FnOnce(&mut Record) -> T,
 ) -> io::Result<(Record, T)> {
-    let dir = root.join(".det");
-    fs::create_dir_all(&dir)?;
-    let lock = File::create(dir.join("lock"))?;
+    let directory = root.join(".det");
+    fs::create_dir_all(&directory)?;
+    let lock = File::create(directory.join("lock"))?;
     lock.lock()?;
     let mut record = match read(root)? {
         Some(record) => record,
         None => initial(),
     };
     let value = change(&mut record);
-    fs::write(dir.join("state.json"), serde_json::to_string(&record)?)?;
+    fs::write(
+        directory.join("state.json"),
+        serde_json::to_string(&record)?,
+    )?;
     Ok((record, value))
 }
 
@@ -57,11 +60,11 @@ pub fn log(root: &Path, phase: Phase, event: Value) -> io::Result<()> {
     } else {
         format!(r#"{{"phase":"{}",{}"#, phase.name(), &text[1..])
     };
-    let dir = root.join(".det");
-    fs::create_dir_all(&dir)?;
+    let directory = root.join(".det");
+    fs::create_dir_all(&directory)?;
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(dir.join("log.jsonl"))?;
+        .open(directory.join("log.jsonl"))?;
     file.write_all(format!("{line}\n").as_bytes())
 }
