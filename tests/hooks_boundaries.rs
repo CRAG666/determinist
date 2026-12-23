@@ -17,17 +17,17 @@ struct Fixture {
 
 impl Fixture {
     fn new(test: &str) -> Fixture {
-        let fx = Fixture {
+        let fixture = Fixture {
             dir: tempdir().unwrap(),
             home: tempdir().unwrap(),
         };
-        let root = fx.root();
+        let root = fixture.root();
         write(root, "det.toml", &config_text(test));
         write(root, "spec/s.md", "spec\n");
         write(root, "tests/t.rs", "fn old() {}\n");
         write(root, "src/lib.rs", "fn lib() {}\n");
         seal(root, &globs(&config(root)), None).unwrap();
-        fx
+        fixture
     }
 
     fn root(&self) -> &Path {
@@ -97,8 +97,8 @@ fn stop_event(cwd: &Path, active: bool) -> Value {
     json!({"cwd": cwd.display().to_string(), "stop_hook_active": active})
 }
 
-fn stop(fx: &Fixture, event: Value, orchestrated: bool) -> Answer {
-    hook("stop", &event, fx.home(), orchestrated)
+fn stop(fixture: &Fixture, event: Value, orchestrated: bool) -> Answer {
+    hook("stop", &event, fixture.home(), orchestrated)
 }
 
 fn refused(reason: &str) -> Answer {
@@ -114,11 +114,11 @@ fn go_on() -> Answer {
 
 #[test]
 fn stop_orchestrated_failed_gate_in_refactor_spends_an_attempt_and_refuses() {
-    let fx = Fixture::new("false");
-    let root = fx.root();
+    let fixture = Fixture::new("false");
+    let root = fixture.root();
     set_state(root, Phase::Refactor, 3);
     assert_eq!(
-        stop(&fx, stop_event(root, false), true),
+        stop(&fixture, stop_event(root, false), true),
         refused("the checks fail: the refactor phase is not complete, keep working on it")
     );
     assert_eq!(budget(root), 2);
@@ -126,11 +126,11 @@ fn stop_orchestrated_failed_gate_in_refactor_spends_an_attempt_and_refuses() {
 
 #[test]
 fn stop_orchestrated_last_attempt_in_refactor_is_spent_on_a_failed_gate() {
-    let fx = Fixture::new("false");
-    let root = fx.root();
+    let fixture = Fixture::new("false");
+    let root = fixture.root();
     set_state(root, Phase::Refactor, 1);
     assert_eq!(
-        stop(&fx, stop_event(root, false), true),
+        stop(&fixture, stop_event(root, false), true),
         refused("the checks fail: the refactor phase is not complete, keep working on it")
     );
     assert_eq!(budget(root), 0);
@@ -138,27 +138,27 @@ fn stop_orchestrated_last_attempt_in_refactor_is_spent_on_a_failed_gate() {
 
 #[test]
 fn stop_orchestrated_in_refactor_with_no_budget_goes_on_without_judging() {
-    let fx = Fixture::new("false");
-    let root = fx.root();
+    let fixture = Fixture::new("false");
+    let root = fixture.root();
     set_state(root, Phase::Refactor, 0);
-    assert_eq!(stop(&fx, stop_event(root, false), true), go_on());
+    assert_eq!(stop(&fixture, stop_event(root, false), true), go_on());
     assert_eq!(budget(root), 0);
     assert!(entries(root).is_empty());
 }
 
 #[test]
 fn stop_alone_in_refactor_with_no_budget_goes_on() {
-    let fx = Fixture::new("true");
-    let root = fx.root();
+    let fixture = Fixture::new("true");
+    let root = fixture.root();
     record_green_start(root, &config(root)).unwrap();
     set_state(root, Phase::Refactor, 0);
-    assert_eq!(stop(&fx, stop_event(root, false), false), go_on());
+    assert_eq!(stop(&fixture, stop_event(root, false), false), go_on());
 }
 
 #[test]
 fn stop_alone_in_refactor_with_stop_hook_active_goes_on() {
-    let fx = Fixture::new("true");
-    let root = fx.root();
+    let fixture = Fixture::new("true");
+    let root = fixture.root();
     set_state(root, Phase::Refactor, 2);
-    assert_eq!(stop(&fx, stop_event(root, true), false), go_on());
+    assert_eq!(stop(&fixture, stop_event(root, true), false), go_on());
 }

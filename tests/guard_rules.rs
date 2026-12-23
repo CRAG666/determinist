@@ -22,18 +22,18 @@ struct Fixture {
 
 impl Fixture {
     fn new() -> Fixture {
-        let fx = Fixture {
+        let fixture = Fixture {
             dir: tempdir().unwrap(),
             home: tempdir().unwrap(),
         };
-        let root = fx.root();
+        let root = fixture.root();
         write(root, "det.toml", CONFIG);
         write(root, "spec/s.md", "spec\n");
         write(root, "tests/t.rs", "fn old() {}\n");
         write(root, SRC, "fn lib() {}\n");
         write(root, OTHER, "fn other() {}\n");
         seal(root, &globs(&config(root)), None).unwrap();
-        fx
+        fixture
     }
 
     fn root(&self) -> &Path {
@@ -122,12 +122,12 @@ fn edited_event(root: &Path, rel: &str, id: Option<&str>) -> Value {
     event
 }
 
-fn guard(fx: &Fixture, event: Value) -> Answer {
-    hook("guard", &event, fx.home(), false)
+fn guard(fixture: &Fixture, event: Value) -> Answer {
+    hook("guard", &event, fixture.home(), false)
 }
 
-fn edited(fx: &Fixture, event: Value) -> Answer {
-    hook("edited", &event, fx.home(), false)
+fn edited(fixture: &Fixture, event: Value) -> Answer {
+    hook("edited", &event, fixture.home(), false)
 }
 
 fn sorted(mut items: Vec<String>) -> Vec<String> {
@@ -137,26 +137,26 @@ fn sorted(mut items: Vec<String>) -> Vec<String> {
 
 #[test]
 fn b05_guard_stores_the_approval_with_the_tool_use_id() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, Vec::new());
     let event = guard_event(root, SRC, "fn lib() {}\n", Some("toolu_1"));
-    assert_eq!(guard(&fx, event), Answer::default());
+    assert_eq!(guard(&fixture, event), Answer::default());
     assert_eq!(saved(root).approved, vec![approval(root, SRC, "toolu_1")]);
 }
 
 #[test]
 fn b05_edited_consumes_only_the_approval_with_the_same_id() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, vec![approval(root, SRC, "id-a")]);
     assert_eq!(
-        edited(&fx, edited_event(root, SRC, Some("id-b"))),
+        edited(&fixture, edited_event(root, SRC, Some("id-b"))),
         Answer::default()
     );
     assert_eq!(saved(root).approved, vec![approval(root, SRC, "id-a")]);
     assert_eq!(
-        edited(&fx, edited_event(root, SRC, Some("id-a"))),
+        edited(&fixture, edited_event(root, SRC, Some("id-a"))),
         Answer::default()
     );
     assert!(saved(root).approved.is_empty());
@@ -164,16 +164,16 @@ fn b05_edited_consumes_only_the_approval_with_the_same_id() {
 
 #[test]
 fn b05_approval_without_an_id_is_the_path_alone() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, Vec::new());
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, "fn lib() {}\n", None)),
+        guard(&fixture, guard_event(root, SRC, "fn lib() {}\n", None)),
         Answer::default()
     );
     assert_eq!(saved(root).approved, vec![shown(&root.join(SRC))]);
     assert_eq!(
-        edited(&fx, edited_event(root, SRC, None)),
+        edited(&fixture, edited_event(root, SRC, None)),
         Answer::default()
     );
     assert!(saved(root).approved.is_empty());
@@ -181,11 +181,11 @@ fn b05_approval_without_an_id_is_the_path_alone() {
 
 #[test]
 fn b05_an_id_less_edit_does_not_consume_an_approval_with_an_id() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, vec![approval(root, SRC, "id-a")]);
     assert_eq!(
-        edited(&fx, edited_event(root, SRC, None)),
+        edited(&fixture, edited_event(root, SRC, None)),
         Answer::default()
     );
     assert_eq!(saved(root).approved, vec![approval(root, SRC, "id-a")]);
@@ -193,8 +193,8 @@ fn b05_an_id_less_edit_does_not_consume_an_approval_with_an_id() {
 
 #[test]
 fn b06_guard_drops_earlier_approvals_for_the_same_path() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     let stale = vec![
         approval(root, SRC, "id-1"),
         shown(&root.join(SRC)),
@@ -202,7 +202,10 @@ fn b06_guard_drops_earlier_approvals_for_the_same_path() {
     ];
     set_state(root, Phase::Green, stale);
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, "fn lib() {}\n", Some("id-3"))),
+        guard(
+            &fixture,
+            guard_event(root, SRC, "fn lib() {}\n", Some("id-3"))
+        ),
         Answer::default()
     );
     assert_eq!(
@@ -216,18 +219,24 @@ fn b06_guard_drops_earlier_approvals_for_the_same_path() {
 
 #[test]
 fn b06_a_failed_edit_leaves_nothing_behind() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, Vec::new());
-    guard(&fx, guard_event(root, SRC, "fn lib() {}\n", Some("id-1")));
-    guard(&fx, guard_event(root, SRC, "fn lib() {}\n", Some("id-2")));
+    guard(
+        &fixture,
+        guard_event(root, SRC, "fn lib() {}\n", Some("id-1")),
+    );
+    guard(
+        &fixture,
+        guard_event(root, SRC, "fn lib() {}\n", Some("id-2")),
+    );
     assert_eq!(saved(root).approved, vec![approval(root, SRC, "id-2")]);
 }
 
 #[test]
 fn b06_a_phase_change_through_gates_apply_empties_approvals() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Green, vec![approval(root, SRC, "id-1")]);
     let config = config(root);
     let moved = gates::apply(root, &config, Event::ChecksPassed, None)
@@ -235,36 +244,39 @@ fn b06_a_phase_change_through_gates_apply_empties_approvals() {
         .unwrap();
     assert_eq!(moved.state.phase, Phase::Refactor);
     assert!(saved(root).approved.is_empty());
-    guard(&fx, guard_event(root, SRC, "fn lib() {}\n", Some("id-2")));
+    guard(
+        &fixture,
+        guard_event(root, SRC, "fn lib() {}\n", Some("id-2")),
+    );
     assert_eq!(saved(root).approved, vec![approval(root, SRC, "id-2")]);
 }
 
-fn refactor_with_verified_copy(fx: &Fixture) {
-    let root = fx.root();
+fn refactor_with_verified_copy(fixture: &Fixture) {
+    let root = fixture.root();
     record_verified(root, &config(root)).unwrap();
     set_state(root, Phase::Refactor, Vec::new());
 }
 
 #[test]
 fn b07_guard_allows_an_edit_at_the_step_limit() {
-    let fx = Fixture::new();
-    refactor_with_verified_copy(&fx);
-    let root = fx.root();
+    let fixture = Fixture::new();
+    refactor_with_verified_copy(&fixture);
+    let root = fixture.root();
     let content = "fn lib() {}\nfn a() {}\nfn b() {}\nfn c() {}\n";
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, content, Some("id-1"))),
+        guard(&fixture, guard_event(root, SRC, content, Some("id-1"))),
         Answer::default()
     );
 }
 
 #[test]
 fn b07_guard_refuses_an_edit_over_the_step_limit() {
-    let fx = Fixture::new();
-    refactor_with_verified_copy(&fx);
-    let root = fx.root();
+    let fixture = Fixture::new();
+    refactor_with_verified_copy(&fixture);
+    let root = fixture.root();
     let content = "fn lib() {}\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n";
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, content, Some("id-1"))),
+        guard(&fixture, guard_event(root, SRC, content, Some("id-1"))),
         Answer {
             code: 2,
             message: format!("[det] {LIMIT}"),
@@ -279,19 +291,19 @@ fn b07_guard_refuses_an_edit_over_the_step_limit() {
 
 #[test]
 fn b07_counts_every_changed_line_since_the_verified_copy() {
-    let fx = Fixture::new();
-    refactor_with_verified_copy(&fx);
-    let root = fx.root();
+    let fixture = Fixture::new();
+    refactor_with_verified_copy(&fixture);
+    let root = fixture.root();
     write(root, SRC, "fn lib() {}\nfn a() {}\nfn b() {}\n");
     seal(root, &globs(&config(root)), Some(&root.join(SRC))).unwrap();
     let three = "fn lib() {}\nfn a() {}\nfn b() {}\nfn c() {}\n";
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, three, Some("id-1"))),
+        guard(&fixture, guard_event(root, SRC, three, Some("id-1"))),
         Answer::default()
     );
     let four = "fn lib() {}\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n";
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, four, Some("id-2"))),
+        guard(&fixture, guard_event(root, SRC, four, Some("id-2"))),
         Answer {
             code: 2,
             message: format!("[det] {LIMIT}"),
@@ -301,12 +313,12 @@ fn b07_counts_every_changed_line_since_the_verified_copy() {
 
 #[test]
 fn b07_without_a_verified_copy_there_is_no_limit() {
-    let fx = Fixture::new();
-    let root = fx.root();
+    let fixture = Fixture::new();
+    let root = fixture.root();
     set_state(root, Phase::Refactor, Vec::new());
     let content = "fn lib() {}\nfn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\nfn e() {}\nfn f() {}\nfn g() {}\nfn h() {}\nfn i() {}\n";
     assert_eq!(
-        guard(&fx, guard_event(root, SRC, content, Some("id-1"))),
+        guard(&fixture, guard_event(root, SRC, content, Some("id-1"))),
         Answer::default()
     );
 }

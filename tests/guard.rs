@@ -26,8 +26,8 @@ fn edit(kind: Option<Kind>, name: &str, phase: Phase, budget: u32) -> Edit<'_> {
 
 #[test]
 fn edit_is_clone_and_debug() {
-    let e = edit(Some(Kind::Src), "lib.rs", Phase::Green, 3);
-    let copy = e.clone();
+    let candidate = edit(Some(Kind::Src), "lib.rs", Phase::Green, 3);
+    let copy = candidate.clone();
     assert_eq!(copy.name, "lib.rs");
     assert!(format!("{copy:?}").contains("lib.rs"));
 }
@@ -67,11 +67,11 @@ fn free_files_are_allowed_in_every_phase() {
 
 #[test]
 fn free_files_are_allowed_with_no_budget_and_over_the_limit() {
-    let e = Edit {
+    let candidate = Edit {
         lines_after: 11,
         ..edit(Some(Kind::Free), "README.md", Phase::Green, 0)
     };
-    assert_eq!(denial(&e), None);
+    assert_eq!(denial(&candidate), None);
 }
 
 // Rule 3: det's own rules files.
@@ -239,21 +239,21 @@ fn phase_refusal_comes_before_budget_refusal() {
 // Rule 6: line limit, green only.
 #[test]
 fn green_edit_at_the_line_limit_is_allowed() {
-    let e = Edit {
+    let candidate = Edit {
         lines_after: 10,
         ..edit(Some(Kind::Src), "lib.rs", Phase::Green, 3)
     };
-    assert_eq!(denial(&e), None);
+    assert_eq!(denial(&candidate), None);
 }
 
 #[test]
 fn green_edit_over_the_line_limit_is_refused() {
-    let e = Edit {
+    let candidate = Edit {
         lines_after: 11,
         ..edit(Some(Kind::Src), "lib.rs", Phase::Green, 3)
     };
     assert_eq!(
-        denial(&e).as_deref(),
+        denial(&candidate).as_deref(),
         Some(
             "this edit would bring the phase to 11 changed lines of code and the limit is 10: make the checks pass with a smaller change"
         )
@@ -268,33 +268,33 @@ fn line_limit_applies_only_in_green() {
         } else {
             Kind::Src
         };
-        let e = Edit {
+        let candidate = Edit {
             lines_after: 500,
             ..edit(Some(kind), "f.rs", phase, 3)
         };
-        assert_eq!(denial(&e), None, "{phase:?}");
+        assert_eq!(denial(&candidate), None, "{phase:?}");
     }
 }
 
 // Order: rule 5 before rule 6.
 #[test]
 fn budget_refusal_comes_before_line_limit() {
-    let e = Edit {
+    let candidate = Edit {
         lines_after: 11,
         ..edit(Some(Kind::Src), "lib.rs", Phase::Green, 0)
     };
-    assert_eq!(denial(&e).as_deref(), Some(BUDGET));
+    assert_eq!(denial(&candidate).as_deref(), Some(BUDGET));
 }
 
 // Order: rule 4 before rule 6.
 #[test]
 fn phase_refusal_comes_before_line_limit() {
-    let e = Edit {
+    let candidate = Edit {
         lines_after: 11,
         ..edit(Some(Kind::Spec), "spec.md", Phase::Green, 3)
     };
     assert_eq!(
-        denial(&e).as_deref(),
+        denial(&candidate).as_deref(),
         Some("green phase: only src can be edited, and spec.md is spec")
     );
 }
