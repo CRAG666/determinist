@@ -69,6 +69,13 @@ fn field<'a>(event: &'a Value, key: &str) -> Option<&'a str> {
     event["tool_input"][key].as_str()
 }
 
+fn approval_of(file: &Path, event: &Value) -> String {
+    match event["tool_use_id"].as_str() {
+        Some(id) => format!("{}\t{id}", shown(file)),
+        None => shown(file),
+    }
+}
+
 fn shown(path: &Path) -> String {
     path.display().to_string()
 }
@@ -150,11 +157,27 @@ fn guard(event: &Value, home: &Path) -> Flow {
         store::log(&root, edit.state.phase, json!({"denied": reason}))?;
         return Err(refuse(reason));
     }
+    if edit.state.phase == Phase::Refactor && root.join(".det/verified").is_dir() {
+        let lines =
+            verify::refactor_lines(&root, &config, Some((file.as_path(), text.as_str()))) as u64;
+        if lines > edit.step_lines {
+            let reason = format!(
+                "this edit would bring the refactor to {lines} changed lines of code and the limit is {}: refactor in smaller steps",
+                edit.step_lines
+            );
+            store::log(&root, edit.state.phase, json!({"denied": reason}))?;
+            return Err(refuse(reason));
+        }
+    }
     store::update(
         &root,
         || gates::initial(&root, &config),
         |record| {
-            record.approved.push(shown(&file));
+            let path = shown(&file);
+            record
+                .approved
+                .retain(|approval| approval.split('\t').next() != Some(path.as_str()));
+            record.approved.push(approval_of(&file, event));
         },
     )?;
     Ok(())
@@ -167,7 +190,7 @@ fn edited(event: &Value) -> Flow {
     };
     let config = load_config(&root)?;
     let record = load_record(&root, &config)?;
-    let approval = shown(&file);
+    let approval = approval_of(&file, event);
     if !record.approved.contains(&approval) {
         return Ok(());
     }

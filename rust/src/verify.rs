@@ -62,13 +62,21 @@ pub fn record_green_start(root: &Path, config: &Config) -> io::Result<()> {
 }
 
 pub fn green_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)>) -> usize {
+    changed_lines(root, config, edited, "green_start")
+}
+
+pub fn refactor_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)>) -> usize {
+    changed_lines(root, config, edited, "verified")
+}
+
+fn changed_lines(root: &Path, config: &Config, edited: Option<(&Path, &str)>, base: &str) -> usize {
     let mut paths = files::files(root, &config.src);
     if let Some((path, _)) = edited
         && !paths.iter().any(|p| p.as_path() == path)
     {
         paths.push(path.to_path_buf());
     }
-    let start = root.join(".det/green_start");
+    let start = root.join(".det").join(base);
     paths
         .iter()
         .map(|path| {
