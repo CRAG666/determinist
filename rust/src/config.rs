@@ -46,7 +46,7 @@ impl Config {
     }
 
     pub fn extra_checks(&self) -> Vec<&str> {
-        const BUILT_IN: [&str; 5] = ["spec", "test", "conformance", "static", "types"];
+        const BUILT_IN: [&str; 6] = ["spec", "test", "focus", "conformance", "static", "types"];
         self.checks
             .iter()
             .map(|(k, _)| k.as_str())

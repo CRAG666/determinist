@@ -4,6 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use sha2::{Digest, Sha256};
+
 use crate::checks::{self, Conformance};
 use crate::config::Config;
 use crate::exec;
@@ -175,6 +177,79 @@ fn judged(root: &Path, config: &Config, seconds: f64) -> Judged {
     }
 }
 
+pub fn focus_command(config: &Config, source: &Path) -> Option<String> {
+    let stem = source.file_stem()?.to_str()?;
+    Some(checks::command(config, "focus")?.replace("{stem}", stem))
+}
+
+fn focus_run(
+    root: &Path,
+    config: &Config,
+    source: &Path,
+    limit: Duration,
+) -> Option<exec::Outcome> {
+    let cmd = focus_command(config, source)?;
+    Some(exec::run(&cmd, root, Some(limit), &[]))
+}
+
+fn belongs(test: &Path, stem: &str) -> bool {
+    test.file_stem()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name == stem || name.starts_with(&format!("{stem}_")))
+}
+
+pub fn verdict_key(root: &Path, config: &Config, source: &Path, seeded: &str) -> Option<String> {
+    let command = focus_command(config, source)?;
+    let stem = source.file_stem()?.to_str()?;
+    let mut tests = files::files(root, &config.tests);
+    tests.retain(|test| belongs(test, stem));
+    let mut hasher = Sha256::new();
+    let mut part = |bytes: &[u8]| {
+        hasher.update(bytes);
+        hasher.update([0]);
+    };
+    part(command.as_bytes());
+    part(seeded.as_bytes());
+    for test in tests {
+        let rel = test.strip_prefix(root).unwrap_or(&test);
+        part(rel.to_string_lossy().as_bytes());
+        part(&fs::read(&test).unwrap_or_default());
+    }
+    Some(
+        hasher
+            .finalize()
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect(),
+    )
+}
+
+fn read_verdicts(root: &Path) -> Vec<String> {
+    fs::read_to_string(root.join(".det/verdicts.json"))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+pub fn remember(root: &Path, key: &str) -> io::Result<()> {
+    let mut keys: BTreeSet<String> = read_verdicts(root).into_iter().collect();
+    keys.insert(key.to_string());
+    fs::create_dir_all(root.join(".det"))?;
+    let text = serde_json::to_string(&keys).map_err(io::Error::other)?;
+    fs::write(root.join(".det/verdicts.json"), text)
+}
+
+pub fn remembered(root: &Path, key: &str) -> bool {
+    read_verdicts(root).iter().any(|k| k == key)
+}
+
+fn changed(originals: &[(PathBuf, String)]) -> Option<(PathBuf, String)> {
+    originals.iter().find_map(|(path, before)| {
+        let now = fs::read_to_string(path).ok()?;
+        (now != *before).then(|| (path.clone(), now))
+    })
+}
+
 pub fn seed_code(
     root: &Path,
     config: &Config,
@@ -195,14 +270,42 @@ pub fn seed_code(
         Some(mutate::new_lines(original.as_deref(), &text))
     };
     let paths = files::files(root, &config.src);
+    let limit = mutant_timeout(config, seconds);
+    let originals: Vec<(PathBuf, String)> = paths
+        .iter()
+        .map(|path| (path.clone(), fs::read_to_string(path).unwrap_or_default()))
+        .collect();
+    let focused: BTreeSet<PathBuf> = paths
+        .iter()
+        .filter(|path| focus_run(root, config, path, limit).is_some_and(|out| out.passed))
+        .cloned()
+        .collect();
     let mut timeouts = 0;
     let seeded = {
-        let mut detected = || match judged(root, config, seconds) {
-            Judged::Passed => false,
-            Judged::Failed => true,
-            Judged::Slow => {
-                timeouts += 1;
-                true
+        let mut detected = || {
+            if let Some((path, text)) = changed(&originals)
+                && focused.contains(&path)
+            {
+                let key = verdict_key(root, config, &path, &text);
+                if key.as_deref().is_some_and(|k| remembered(root, k)) {
+                    return true;
+                }
+                if focus_run(root, config, &path, limit)
+                    .is_some_and(|out| !out.passed && !out.timed_out)
+                {
+                    if let Some(key) = &key {
+                        let _ = remember(root, key);
+                    }
+                    return true;
+                }
+            }
+            match judged(root, config, seconds) {
+                Judged::Passed => false,
+                Judged::Failed => true,
+                Judged::Slow => {
+                    timeouts += 1;
+                    true
+                }
             }
         };
         first_survivor(root, &paths, Rules::Code, &wanted, true, &mut detected)?
