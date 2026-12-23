@@ -17,6 +17,7 @@ pub mod relay;
 pub mod run;
 pub mod seeding;
 pub mod session;
+pub mod stamp;
 pub mod state;
 pub mod store;
 pub mod syntax;

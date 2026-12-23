@@ -1,11 +1,12 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use std::thread::sleep;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use globset::{GlobBuilder, GlobSet, GlobSetBuilder};
 use sha2::{Digest, Sha256};
+
+use crate::stamp;
+pub use crate::stamp::write_later;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -173,41 +174,6 @@ pub fn unsealed(root: &Path, globs: &Globs) -> Vec<PathBuf> {
         .collect()
 }
 
-fn wait_past_mtime(path: &Path) -> io::Result<()> {
-    let since_epoch = |t: SystemTime| t.duration_since(UNIX_EPOCH).unwrap_or_default();
-    let next = Duration::from_secs(since_epoch(fs::metadata(path)?.modified()?).as_secs() + 1);
-    loop {
-        let left = next.saturating_sub(since_epoch(SystemTime::now()));
-        if left.is_zero() {
-            return Ok(());
-        }
-        sleep(left);
-    }
-}
-
-pub fn second_of(path: &Path) -> io::Result<u64> {
-    let time = fs::metadata(path)?.modified()?;
-    Ok(time
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_secs())
-}
-
-pub fn write_later(path: &Path, mut write: impl FnMut() -> io::Result<()>) -> io::Result<()> {
-    if !path.is_file() {
-        return write();
-    }
-    let before = second_of(path)?;
-    wait_past_mtime(path)?;
-    loop {
-        write()?;
-        if second_of(path)? > before {
-            return Ok(());
-        }
-        sleep(Duration::from_millis(5));
-    }
-}
-
 pub fn restore(root: &Path, globs: &Globs) -> io::Result<Vec<String>> {
     let mut done = Vec::new();
     for path in unsealed(root, globs) {
@@ -220,7 +186,7 @@ pub fn restore(root: &Path, globs: &Globs) -> io::Result<Vec<String>> {
         match sealed_of(root, &path).filter(|s| s.is_file()) {
             Some(sealed) => {
                 fs::create_dir_all(path.parent().unwrap_or(root))?;
-                write_later(&path, || fs::copy(&sealed, &path).map(drop))?;
+                stamp::write(&path, &fs::read_to_string(&sealed)?)?;
             }
             None => {
                 if path.is_file() {
