@@ -241,17 +241,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                     Some(Duration::from_secs(config.limits.session_seconds)),
                     &env,
                 );
-                let mut locked = globs.clone();
-                if editable(record.state, state::Kind::Spec) {
-                    locked.spec.clear();
-                }
-                if editable(record.state, state::Kind::Tests) {
-                    locked.tests.clear();
-                }
-                if editable(record.state, state::Kind::Src) {
-                    locked.src.clear();
-                }
-                let restored = files::restore(root, &locked)?;
+                let restored = files::restore(root, &globs)?;
                 if !restored.is_empty() {
                     writeln!(
                         out,

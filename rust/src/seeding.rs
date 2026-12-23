@@ -3,11 +3,10 @@ use std::fs;
 use std::io;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{Map, Value, json};
 
+use crate::files::write_later;
 use crate::graph::Graph;
 use crate::mutate::{Rules, mutants};
 
@@ -50,7 +49,7 @@ pub fn first_survivor(
             detected,
         )
     }));
-    let restored = restore(root, paths, &originals);
+    let restored = restore(root, paths, &originals, wait_for_clock);
     let seeded = match outcome {
         Ok(result) => result.map_err(|e| e.to_string())?,
         Err(panic) => resume_unwind(panic),
@@ -110,7 +109,7 @@ pub fn recover(root: &Path) -> io::Result<bool> {
         return Ok(false);
     }
     for (path, text) in lock["sources"].as_object().into_iter().flatten() {
-        put(Path::new(path), text.as_str().unwrap_or_default(), false)?;
+        put(Path::new(path), text.as_str().unwrap_or_default(), true)?;
     }
     fs::remove_file(lock_path(root))?;
     Ok(true)
@@ -174,9 +173,14 @@ fn write_lock(root: &Path, paths: &[PathBuf], originals: &[String]) -> io::Resul
     fs::write(lock_path(root), body.to_string())
 }
 
-fn restore(root: &Path, paths: &[PathBuf], originals: &[String]) -> io::Result<()> {
+fn restore(
+    root: &Path,
+    paths: &[PathBuf],
+    originals: &[String],
+    wait_for_clock: bool,
+) -> io::Result<()> {
     for (path, text) in paths.iter().zip(originals) {
-        put(path, text, false)?;
+        put(path, text, wait_for_clock)?;
     }
     match fs::remove_file(lock_path(root)) {
         Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
@@ -189,23 +193,7 @@ fn put(path: &Path, text: &str, wait_for_clock: bool) -> io::Result<()> {
         return Ok(());
     }
     if wait_for_clock {
-        wait_past(path)?;
+        return write_later(path, || fs::write(path, text));
     }
     fs::write(path, text)
-}
-
-fn wait_past(path: &Path) -> io::Result<()> {
-    let mtime = seconds(fs::metadata(path)?.modified()?)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?;
-    thread::sleep(Duration::from_secs(mtime + 1).saturating_sub(now));
-    Ok(())
-}
-
-fn seconds(time: SystemTime) -> io::Result<u64> {
-    Ok(time
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?
-        .as_secs())
 }

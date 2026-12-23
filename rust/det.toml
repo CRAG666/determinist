@@ -5,15 +5,16 @@ fix = "cargo fmt"
 
 [check]
 spec = "grep -q '^INVARIANTS' spec/Det.cfg && npx --yes tla@0.0.24 -dump dot,actionlabels .det/spec.dot spec/Det.tla"
-test = "cargo test -q"
-conformance = "cargo run -q --bin conformance"
-static = "cargo fmt --check && cargo clippy -q --all-targets -- -D warnings"
+test = "systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 cargo test -q"
+types = "systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 cargo check -q --all-targets"
+conformance = "systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 cargo run -q --bin conformance"
+static = "cargo fmt --check && systemd-run --user --scope -q -p MemoryMax=4G -p MemorySwapMax=0 cargo clippy -q --all-targets -- -D warnings"
 
 [versions]
 "cargo --version" = "cargo 1.100.1 (3acc79c0c 2026-11-05) (Arch Linux rust 1:1.100.1-2)"
 
 [agent]
-command = "claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /home/user/Git/Determinist --output-format json"
+command = "systemd-run --user --scope -q -p MemoryMax=8G -p MemorySwapMax=0 claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /home/user/.cache/detwork/plugin0 --output-format json"
 efforts = ["low", "medium", "high"]
 
 [agent.phase_efforts]
@@ -21,6 +22,5 @@ red = ["medium", "high"]
 
 [limits]
 step_lines = 320
-memory_gb = 4
 session_seconds = 2400
 mutant_timeout_factor = 3

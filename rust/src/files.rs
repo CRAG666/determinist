@@ -185,6 +185,29 @@ fn wait_past_mtime(path: &Path) -> io::Result<()> {
     }
 }
 
+pub fn second_of(path: &Path) -> io::Result<u64> {
+    let time = fs::metadata(path)?.modified()?;
+    Ok(time
+        .duration_since(UNIX_EPOCH)
+        .map_err(io::Error::other)?
+        .as_secs())
+}
+
+pub fn write_later(path: &Path, mut write: impl FnMut() -> io::Result<()>) -> io::Result<()> {
+    if !path.is_file() {
+        return write();
+    }
+    let before = second_of(path)?;
+    wait_past_mtime(path)?;
+    loop {
+        write()?;
+        if second_of(path)? > before {
+            return Ok(());
+        }
+        sleep(Duration::from_millis(5));
+    }
+}
+
 pub fn restore(root: &Path, globs: &Globs) -> io::Result<Vec<String>> {
     let mut done = Vec::new();
     for path in unsealed(root, globs) {
@@ -197,10 +220,7 @@ pub fn restore(root: &Path, globs: &Globs) -> io::Result<Vec<String>> {
         match sealed_of(root, &path).filter(|s| s.is_file()) {
             Some(sealed) => {
                 fs::create_dir_all(path.parent().unwrap_or(root))?;
-                if path.is_file() {
-                    wait_past_mtime(&path)?;
-                }
-                fs::copy(&sealed, &path)?;
+                write_later(&path, || fs::copy(&sealed, &path).map(drop))?;
             }
             None => {
                 if path.is_file() {

@@ -1,3 +1,4 @@
+use std::fs;
 use std::io;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -52,6 +53,7 @@ pub fn initial(root: &Path, config: &Config) -> Record {
 }
 
 pub fn judge(root: &Path, config: &Config, record: &Record) -> io::Result<Gate> {
+    fs::create_dir_all(root.join(".det"))?;
     if let Err(message) = checks::pinned(root, config) {
         return Ok(Gate {
             verdict: Verdict::Refuse(message),
