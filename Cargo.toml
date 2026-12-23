@@ -10,7 +10,7 @@ edition = "2024"
 name = "det"
 path = "src/main.rs"
 
-[[bin]]
+[[example]]
 name = "conformance"
 path = "spec/conformance.rs"
 
