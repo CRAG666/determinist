@@ -2,34 +2,34 @@
   "hooks": {
     "UserPromptSubmit": [
       {
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det prompt" }]
+        "hooks": [{ "type": "command", "command": "det prompt" }]
       }
     ],
     "PreToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det guard" }]
+        "hooks": [{ "type": "command", "command": "det guard" }]
       }
     ],
     "PostToolUse": [
       {
         "matcher": "Edit|Write",
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det edited" }]
+        "hooks": [{ "type": "command", "command": "det edited" }]
       },
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det shell" }]
+        "hooks": [{ "type": "command", "command": "det shell" }]
       }
     ],
     "PostToolUseFailure": [
       {
         "matcher": "Bash",
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det shell" }]
+        "hooks": [{ "type": "command", "command": "det shell" }]
       }
     ],
     "Stop": [
       {
-        "hooks": [{ "type": "command", "command": "${CLAUDE_PLUGIN_ROOT}/det stop", "timeout": 900 }]
+        "hooks": [{ "type": "command", "command": "det stop", "timeout": 900 }]
       }
     ]
   }

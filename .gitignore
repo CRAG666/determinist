@@ -1,6 +1,7 @@
+/target/
+.det/
 __pycache__/
 .ruff_cache/
-/examples/**/.det/
+_build/
+deps/
 .claude/settings.local.json
-/rust/target/
-/rust/.det/
