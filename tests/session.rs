@@ -262,7 +262,7 @@ fn prompt_red_phase_without_spec_coverage() {
     assert_eq!(
         text,
         format!(
-            "{HEAD}\n\nPhase red: if the task requires behaviour that no test covers yet, add tests for it, with its boundary cases, in a new test file. You may edit only: tests/**/*.rs. If every required behaviour is already tested, change nothing.\n\nOutput of the checks:\n[det] nothing fails: write a failing test first"
+            "{HEAD}\n\nPhase red: if the task requires behaviour that no test covers yet, add tests for it, with its boundary cases, in a new test file. You may edit only: tests/**/*.rs. If every required behaviour is already tested, change nothing. Every literal the code must return or depend on needs a test that pins it. Do not change a test file that is already accepted: add a new one.\n\nOutput of the checks:\n[det] nothing fails: write a failing test first"
         )
     );
 }
@@ -276,7 +276,7 @@ fn prompt_red_phase_with_spec_coverage() {
     assert_eq!(
         text,
         format!(
-            "{HEAD}\n\nPhase red: if the task requires behaviour that no test covers yet, add tests for it, with its boundary cases, in a new test file. You may edit only: tests/**/*.rs. If every required behaviour is already tested, change nothing. The spec conformance check already verifies every transition of the specification, so do not test those again.\n\nOutput of the checks:\n[det] test: ok"
+            "{HEAD}\n\nPhase red: if the task requires behaviour that no test covers yet, add tests for it, with its boundary cases, in a new test file. You may edit only: tests/**/*.rs. If every required behaviour is already tested, change nothing. Every literal the code must return or depend on needs a test that pins it. Do not change a test file that is already accepted: add a new one. The spec conformance check already verifies every transition of the specification, so do not test those again.\n\nOutput of the checks:\n[det] test: ok"
         )
     );
 }
@@ -290,7 +290,7 @@ fn prompt_green_phase() {
     assert_eq!(
         text,
         format!(
-            "{HEAD}\n\nPhase green: make the failing checks pass with the smallest change. You may edit only: src/**/*.rs. Change at most 320 lines of code in total, counting every edit: a larger change is rejected. If a test cannot be satisfied because it is wrong – it contradicts the task or the specification – do not work around it and do not break the code to please it: run `/x/det dispute \"<test name>: <why>\"` and stop.\n\nOutput of the checks:\n[det] test: failed"
+            "{HEAD}\n\nPhase green: make the failing checks pass with the smallest change. You may edit only: src/**/*.rs. Change at most 320 lines of code in total, counting every edit: a larger change is rejected. If a test cannot be satisfied because it is wrong – it contradicts the task or the specification – do not work around it and do not break the code to please it: run `/x/det dispute \"<test name>: <why>\"` and stop. Code accepted in an earlier cycle is part of the contract: a test that contradicts it is wrong.\n\nOutput of the checks:\n[det] test: failed"
         )
     );
 }
@@ -311,7 +311,7 @@ fn prompt_refactor_phase_joins_globs() {
     assert_eq!(
         text,
         format!(
-            "{HEAD}\n\nPhase refactor: make the failing checks pass without changing behaviour. You may edit: src/**/*.rs, src/*.toml and tests/**/*.rs.\n\nOutput of the checks:\n[det] test: ok"
+            "{HEAD}\n\nPhase refactor: make the failing checks pass without changing behaviour. You may edit: src/**/*.rs, src/*.toml and tests/**/*.rs. For a seeded bug that survives, add the test that tells the difference, or remove the code if nothing requires it. If the contract requires the code and no test can tell the difference, run `/x/det object \"<file>:<line> <why>\"` and go on with the rest.\n\nOutput of the checks:\n[det] test: ok"
         )
     );
 }

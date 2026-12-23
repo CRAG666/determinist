@@ -15,7 +15,7 @@ use tempfile::tempdir;
 
 const SOURCE: &str = "if a >= 1:\n";
 const TWO: &str = "if a >= 1:\nif b >= 1:\n";
-const SURVIVOR_LINES: &str = "src/a.py:1 `>=` → `>`\nsrc/a.py:2 `>=` → `>`";
+const SURVIVOR_LINES: &str = "src/a.py:1 `>=` → `>`\nsrc/a.py:3 `>=` → `>`";
 
 fn write(root: &Path, relative: &str, text: &str) {
     let path = root.join(relative);
@@ -225,7 +225,7 @@ fn judge_refactor_reports_the_first_survivor_and_lists_all_of_them() {
 }
 
 #[test]
-fn mutate_reports_the_first_survivor_and_fails() {
+fn mutate_reports_every_survivor_and_fails() {
     let directory = tempdir().unwrap();
     let root = directory.path();
     let config = project(root, "true", "jobs = 2");
@@ -236,12 +236,13 @@ fn mutate_reports_the_first_survivor_and_fails() {
     let output = command(root, &config, "mutate", None, false);
 
     assert_eq!(output.code, 1, "{}", output.stdout);
-    assert!(
-        output
-            .stdout
-            .contains(&format!("With the change {} every check", expected[0])),
-        "{}",
-        output.stdout
+    assert_eq!(
+        output.stdout,
+        format!(
+            "[det] mutation: failed. {count} of {count} seeded bugs leave every check passing. That code is unverified: remove it if nothing requires it, or add the test that tells the difference\n{}\n",
+            expected.join("\n"),
+            count = expected.len()
+        )
     );
 }
 
@@ -273,9 +274,19 @@ fn session_prompt_lists_the_surviving_bugs() {
     write(root, "spec/a.tla", "MODULE a\n");
     write(root, "TASK.md", "task\n");
     write(root, "agent.sh", "printf '%s' \"$2\" > prompt.txt\n");
-    write(root, ".det/survivors.txt", &format!("{SURVIVOR_LINES}\n"));
+    write(
+        root,
+        "src/a.py",
+        "if a >= b:\n    pass\nif c >= d:\n    pass\n",
+    );
+    write(root, "tests/t.py", "t\n");
+    write(
+        root,
+        ".det/state.json",
+        r#"{"phase":"refactor","budget":3,"allowance":2,"disputed":false,"tests_digest":"","spec_digest":null,"dispute":null,"disputed_digest":null,"approved":[]}"#,
+    );
     let text = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
-         [check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\nconformance = 'true'\n\
+         [check]\nnames = false\nspec = 'true'\ntest = 'true'\ntypes = false\n\
          [limits]\n\n[agent]\ncommand = \"sh agent.sh {effort} {prompt}\"\n\
          efforts = [\"low\"]\nsandbox = false\ntask = \"TASK.md\"\n";
     write(root, "det.toml", text);

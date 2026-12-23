@@ -11,7 +11,7 @@ use tempfile::{TempDir, tempdir};
 const CONFIG: &str = "spec = [\"spec/*\"]\ntests = [\"tests/*\"]\nsrc = [\"src/*\"]\n\
      [check]\nnames = false\nspec = \"true\"\ntest = \"true\"\ntypes = false\n";
 
-const USAGE_TASK: &str = "[det] usage: det task start NAME | det task accept NAME\n";
+const USAGE_TASK: &str = "[det] usage: det task start NAME [TASKFILE] | det task accept NAME | det task check TASKFILE\n";
 const USAGE_SPENT: &str = "[det] usage: det spent TOKENS USD [NOTE]\n";
 
 fn config() -> Config {

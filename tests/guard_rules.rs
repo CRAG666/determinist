@@ -284,7 +284,7 @@ fn b07_guard_refuses_an_edit_over_the_step_limit() {
     );
     assert_eq!(
         entries(root).last().unwrap(),
-        &json!({"phase": "refactor", "denied": LIMIT})
+        &json!({"phase": "refactor", "denied": LIMIT, "lines": 4})
     );
     assert!(saved(root).approved.is_empty());
 }

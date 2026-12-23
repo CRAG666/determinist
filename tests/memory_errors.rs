@@ -59,7 +59,7 @@ fn wrong_type_for_memory_gb_is_a_config_error() {
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(
-        stderr.contains("[det] ERROR: det.toml: memory_gb has the wrong type"),
+        stderr.contains("[det] det.toml: memory_gb has the wrong type"),
         "{stderr}"
     );
 }
@@ -70,5 +70,8 @@ fn negative_memory_gb_is_a_config_error() {
     let out = det_test(dir.path());
     assert_eq!(out.status.code(), Some(1));
     let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("[det] ERROR:"), "{stderr}");
+    assert!(
+        stderr.contains("[det] det.toml: memory_gb has the wrong type"),
+        "{stderr}"
+    );
 }

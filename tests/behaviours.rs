@@ -114,13 +114,24 @@ fn covered_ignores_a_digit_after_the_identifier() {
 }
 
 #[test]
-fn covered_needs_an_underscore_after_the_identifier() {
-    assert!(!covered_by("fn b01() {}", "B01"));
+fn covered_takes_the_identifier_as_the_whole_name() {
+    assert!(covered_by("fn b01() {}", "B01"));
 }
 
 #[test]
-fn covered_ignores_capitals_in_the_name() {
-    assert!(!covered_by("fn B01_x() {}", "B01"));
+fn covered_takes_capitals_and_a_test_prefix() {
+    assert!(covered_by("fn B01_x() {}", "B01"));
+    assert!(covered_by("func TestB01_x(t *testing.T) {", "B01"));
+    assert!(covered_by("    def test_b01_x(self):", "B01"));
+}
+
+#[test]
+fn covered_needs_the_identifier_in_a_test_definition() {
+    assert!(!covered_by(
+        "    write(root, \"tests/t.rs\", \"fn b01_x() {}\");",
+        "B01"
+    ));
+    assert!(!covered_by("// b01_x is tested below", "B01"));
 }
 
 #[test]

@@ -220,7 +220,12 @@ fn conformance_with_unreadable_graph_is_differs() {
     let directory = tempfile::tempdir().unwrap();
     write(directory.path(), ".det/spec.dot", bad);
     assert_eq!(
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[]),
+        conformance(
+            directory.path(),
+            &project_config,
+            Duration::from_secs(10),
+            &[]
+        ),
         Conformance::Differs(det::graph::read(bad).unwrap_err())
     );
 }
@@ -231,7 +236,12 @@ fn conformance_that_runs_out_of_time_is_timed_out() {
     let directory = tempfile::tempdir().unwrap();
     write(directory.path(), ".det/spec.dot", DOT_INIT_ONLY);
     assert_eq!(
-        conformance(directory.path(), &project_config, Duration::from_secs(1), &[]),
+        conformance(
+            directory.path(),
+            &project_config,
+            Duration::from_secs(1),
+            &[]
+        ),
         Conformance::TimedOut
     );
 }
@@ -248,9 +258,12 @@ fn conformance_reports_a_forbidden_step_the_code_takes() {
             "{INIT_X0}\n{{\"from\": {{\"x\":0}}, \"action\": \"Dec\", \"to\": {{\"x\":1}}}}\n"
         ),
     );
-    let Conformance::Differs(message) =
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[])
-    else {
+    let Conformance::Differs(message) = conformance(
+        directory.path(),
+        &project_config,
+        Duration::from_secs(10),
+        &[],
+    ) else {
         panic!("expected Differs");
     };
     assert!(message.starts_with("the code accepts Dec"), "{message}");
@@ -263,9 +276,12 @@ fn conformance_reports_an_allowed_step_the_code_rejects() {
     let directory = tempfile::tempdir().unwrap();
     write(directory.path(), ".det/spec.dot", DOT);
     write(directory.path(), "conf.txt", &format!("{INIT_X0}\n"));
-    let Conformance::Differs(message) =
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[])
-    else {
+    let Conformance::Differs(message) = conformance(
+        directory.path(),
+        &project_config,
+        Duration::from_secs(10),
+        &[],
+    ) else {
         panic!("expected Differs");
     };
     assert!(message.starts_with("the spec allows Inc"), "{message}");
@@ -287,7 +303,12 @@ fn conformance_failed_command_shows_last_lines_without_records() {
         &format!("l1\nl2\nl3\n{INIT_X0}\n"),
     );
     assert_eq!(
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[]),
+        conformance(
+            directory.path(),
+            &project_config,
+            Duration::from_secs(10),
+            &[]
+        ),
         Conformance::Differs("the conformance command failed:\nl2\nl3".to_string())
     );
 }
@@ -305,7 +326,12 @@ fn conformance_matching_records_conform() {
         ),
     );
     assert_eq!(
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[]),
+        conformance(
+            directory.path(),
+            &project_config,
+            Duration::from_secs(10),
+            &[]
+        ),
         Conformance::Conforms {
             reached: 2,
             states: 2
@@ -320,7 +346,12 @@ fn conformance_counts_reached_states_apart_from_all_states() {
     write(directory.path(), ".det/spec.dot", DOT_TWO_UNLINKED);
     write(directory.path(), "conf.txt", &format!("{INIT_X0}\n"));
     assert_eq!(
-        conformance(directory.path(), &project_config, Duration::from_secs(10), &[]),
+        conformance(
+            directory.path(),
+            &project_config,
+            Duration::from_secs(10),
+            &[]
+        ),
         Conformance::Conforms {
             reached: 1,
             states: 1

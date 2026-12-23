@@ -146,11 +146,35 @@ fn run_completes_without_a_session_when_behaviours_are_listed_and_nothing_fails(
         &agent("\"low\"", "sh agent.sh {effort}"),
     );
     task(root, "# Task\n\n- B01: adds\n");
+    det::behaviours::open(root, &config.tests, "TASK.md", "# Task\n\n- B01: adds\n").unwrap();
     write(root, "tests/a.rs", "fn b01_adds() {}\n");
     write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
     let (code, output) = drive(root, &config);
     assert_eq!(code, 0);
     assert!(output.ends_with("[det] complete: 0 sessions, 0 output tokens, $0.0000\n"));
+    assert!(!root.join("efforts.log").exists());
+}
+
+#[test]
+fn run_refuses_a_task_whose_numbers_an_older_test_already_carries() {
+    let _serial = serial();
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let config = project(
+        root,
+        &plain_checks("true"),
+        "",
+        &agent("\"low\"", "sh agent.sh {effort}"),
+    );
+    task(root, "# Task\n\n- B01: adds\n");
+    write(root, "tests/a.rs", "fn b01_adds() {}\n");
+    write(root, "agent.sh", "printf '%s\\n' \"$1\" >> efforts.log\n");
+    let (code, output) = drive(root, &config);
+    assert_eq!(code, 1);
+    assert_eq!(
+        output,
+        "[det] these behaviour numbers are already carried by a test: B01 (tests/a.rs). Give this task's behaviours numbers no test carries, for example with the task's number in front\n"
+    );
     assert!(!root.join("efforts.log").exists());
 }
 

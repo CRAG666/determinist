@@ -43,7 +43,9 @@ fn minimal_file_gives_defaults() {
     assert!(config.src.is_empty());
     assert!(config.free.is_empty());
     assert_eq!(config.fix, None);
-    assert!(!config.syntax_mutation);
+    assert!(config.syntax_mutation);
+    assert!(config.compile_once);
+    assert!(config.constants.is_empty());
     assert!(!config.offline);
     assert_eq!(config.versions, Vec::new());
     assert_eq!(config.agent, None);

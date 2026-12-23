@@ -174,7 +174,7 @@ fn unparsable_config_exits_1_with_an_error() {
         let out = det(dir.path(), &["status"]);
         assert_eq!(code(&out), Some(1), "config: {config:?}");
         assert!(
-            stderr(&out).starts_with("[det] ERROR"),
+            stderr(&out).starts_with("[det] det.toml"),
             "config: {config:?}"
         );
     }
@@ -396,7 +396,10 @@ fn unreachable_relay_exits_1() {
     let sock = socket.to_str().unwrap();
     let out = run(dir.path(), &["status"], "", &[("DET_SOCKET", sock)]);
     assert_eq!(code(&out), Some(1));
-    assert_eq!(stderr(&out), "[det] the relay does not answer: ERROR");
+    assert_eq!(
+        stderr(&out),
+        "[det] the relay does not answer: No such file or directory (os error 2)"
+    );
 }
 
 #[test]

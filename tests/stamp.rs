@@ -5,7 +5,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use det::stamp::{write, write_later};
 use tempfile::tempdir;
 
-const STAMPED: [&str; 3] = ["src/files.rs", "src/seeding.rs", "src/copies.rs"];
+const STAMPED: [&str; 2] = ["src/files.rs", "src/copies.rs"];
 const PAUSE_LITERALS: [&str; 3] = [
     "from_millis(5)",
     "from_micros(5000)",

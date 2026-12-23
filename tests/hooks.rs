@@ -615,19 +615,6 @@ fn shell_restores_a_changed_test_and_refuses() {
 }
 
 #[test]
-fn shell_keeps_changes_while_the_mutating_marker_exists() {
-    let fixture = Fixture::new("true", "");
-    let root = fixture.root();
-    write(root, "tests/t.rs", "fn changed() {}\n");
-    write(root, ".det/mutating.json", "{}");
-    assert_eq!(ask(&fixture, "shell", shell_event(root), false), go_on());
-    assert_eq!(
-        fs::read_to_string(root.join("tests/t.rs")).unwrap(),
-        "fn changed() {}\n"
-    );
-}
-
-#[test]
 fn shell_in_a_clean_project_goes_on_and_logs_nothing() {
     let fixture = Fixture::new("true", "");
     let root = fixture.root();

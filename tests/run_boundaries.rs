@@ -61,7 +61,8 @@ fn sessions(root: &Path) -> Vec<Value> {
     fs::read_to_string(root.join(".det").join("log.jsonl"))
         .unwrap_or_default()
         .lines()
-        .map(|line| serde_json::from_str(line).unwrap())
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|entry| entry.get("session").is_some())
         .collect()
 }
 
