@@ -1,6 +1,7 @@
 pub mod checks;
 pub mod commands;
 pub mod config;
+pub mod cost;
 pub mod exec;
 pub mod files;
 pub mod gates;
@@ -16,3 +17,4 @@ pub mod state;
 pub mod store;
 pub mod tla;
 pub mod verify;
+pub mod worktasks;
