@@ -2,6 +2,7 @@ pub mod behaviours;
 pub mod checks;
 pub mod commands;
 pub mod config;
+pub mod copies;
 pub mod cost;
 pub mod examples;
 pub mod exec;
