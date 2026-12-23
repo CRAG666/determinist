@@ -1,7 +1,9 @@
+use std::env;
 use std::io::Read;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
+use std::sync::Mutex;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::Duration;
@@ -13,7 +15,21 @@ pub struct Outcome {
     pub timed_out: bool,
 }
 
+static LIMIT: Mutex<Option<u64>> = Mutex::new(None);
+
+pub fn limit_memory(memory_gb: Option<u64>) {
+    *LIMIT.lock().unwrap() = memory_gb;
+}
+
+fn limited(command: &str) -> String {
+    let memory = *LIMIT.lock().unwrap();
+    let systemd = env::var_os("PATH")
+        .is_some_and(|path| env::split_paths(&path).any(|dir| dir.join("systemd-run").is_file()));
+    bound(command, memory, systemd)
+}
+
 pub fn run(command: &str, cwd: &Path, timeout: Option<Duration>, env: &[(&str, &str)]) -> Outcome {
+    let command = limited(command);
     let (reader, writer) = match std::io::pipe() {
         Ok(pipe) => pipe,
         Err(e) => return failed(e.to_string()),
@@ -76,5 +92,16 @@ fn failed(output: String) -> Outcome {
         passed: false,
         output,
         timed_out: false,
+    }
+}
+
+pub fn bound(command: &str, memory_gb: Option<u64>, systemd: bool) -> String {
+    match memory_gb {
+        None => command.to_string(),
+        Some(gb) if systemd => format!(
+            "systemd-run --user --scope --quiet -p MemoryMax={gb}G -p MemorySwapMax=0 sh -c {}",
+            crate::session::quote(command)
+        ),
+        Some(gb) => format!("ulimit -v {}; {command}", gb * 1_048_576),
     }
 }

@@ -4,7 +4,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::exit;
 
-use det::{commands, config, hooks, relay, run};
+use det::{commands, config, exec, hooks, relay, run};
 use serde_json::Value;
 
 const USAGE: &str = "usage: det COMMAND [ARGUMENT]";
@@ -103,7 +103,10 @@ fn command_call(args: &[String], cwd: &Path, orchestrated: bool) -> i32 {
     };
     let loaded = fs::read_to_string(root.join("det.toml"))
         .map_err(|error| error.to_string())
-        .and_then(|text| config::parse(&text));
+        .and_then(|text| {
+            exec::limit_memory(config::memory_gb(&text)?);
+            config::parse(&text)
+        });
     let config = match loaded {
         Ok(config) => config,
         Err(error) => {
