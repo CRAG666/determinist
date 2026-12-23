@@ -9,7 +9,7 @@ import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-DET = ROOT / "det"
+DET = Path(os.environ.get("DET", ROOT / "det"))
 
 PROJECTS = {
     "library_py": {
