@@ -530,12 +530,12 @@ fn mutate_with_no_code_reports_none_surviving() {
 #[test]
 fn mutate_reports_bugs_detected_by_timeout() {
     let dir = tempdir().unwrap();
-    let project_config = config("if grep -q 'a + b' src/lib.rs; then true; else sleep 30; fi");
-    write(dir.path(), "tests/a.rs", "t\n");
+    let project_config = config("if grep -q 'a + b' src/lib.py; then true; else sleep 30; fi");
+    write(dir.path(), "tests/a.py", "t\n");
     write(
         dir.path(),
-        "src/lib.rs",
-        "pub fn add(a: i32, b: i32) -> i32 { a + b }\n",
+        "src/lib.py",
+        "def add(a, b):\n    return a + b\n",
     );
     let out = command(dir.path(), &project_config, "mutate", None, false);
     assert_eq!(out.code, 0, "{}", out.stdout);

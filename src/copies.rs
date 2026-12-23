@@ -174,6 +174,19 @@ pub fn each<T: Send>(
     Ok(indexed.into_iter().map(|(_, value)| value).collect())
 }
 
+/// Does `work` once in every copy, all at the same time.
+pub fn all(copies: &[PathBuf], work: &(dyn Fn(&Path) -> io::Result<()> + Sync)) -> io::Result<()> {
+    thread::scope(|scope| {
+        let handles: Vec<_> = copies
+            .iter()
+            .map(|copy| scope.spawn(move || work(copy)))
+            .collect();
+        handles
+            .into_iter()
+            .try_for_each(|handle| handle.join().unwrap())
+    })
+}
+
 fn make_copy(root: &Path, copy: &Path) -> io::Result<()> {
     fs::create_dir_all(copy)?;
     for entry in fs::read_dir(root)? {

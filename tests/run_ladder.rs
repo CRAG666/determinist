@@ -235,11 +235,15 @@ fn recorded_objections_are_printed_before_the_complete_line() {
     record.state.phase = Phase::Red;
     record.tests_digest = "stale".to_string();
     update(root, || record.clone(), |_| ()).unwrap();
-    objections::add(root, "src/a.py:3 `>=` → `>`", "no test can tell").unwrap();
+    objections::add(
+        root,
+        "src/a.py `>=` → `>` in `if a >= b:`",
+        "no test can tell",
+    )
+    .unwrap();
     let (code, output) = drive(root, &config);
     assert_eq!(code, 0);
-    let objection =
-        "[det] objection for a person to settle: src/a.py `>=` → `>` – no test can tell\n";
+    let objection = "[det] objection for a person to settle: src/a.py `>=` → `>` in `if a >= b:` – no test can tell\n";
     let objection_at = output.find(objection).unwrap();
     assert!(objection_at < output.find("[det] complete:").unwrap());
 }

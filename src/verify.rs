@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -16,6 +16,7 @@ use crate::graph;
 use crate::mutate::{self, Mutant, Rules};
 use crate::objections;
 use crate::seeding;
+use crate::stamp;
 use crate::state::Phase;
 use crate::store;
 use crate::syntax;
@@ -321,6 +322,7 @@ fn verdict(
     bug: &Bug,
     focused: bool,
     limit: Duration,
+    env: Env,
 ) -> Judged {
     let source = root.join(&bug.rel);
     if focused {
@@ -328,7 +330,7 @@ fn verdict(
         if key.as_deref().is_some_and(|key| remembered(root, key)) {
             return Judged::Failed;
         }
-        if focus_run(copy, config, &source, limit, &[])
+        if focus_run(copy, config, &source, limit, env)
             .is_some_and(|outcome| !outcome.passed && !outcome.timed_out)
         {
             if let Some(key) = &key {
@@ -337,7 +339,180 @@ fn verdict(
             return Judged::Failed;
         }
     }
-    judge(copy, config, limit, &[])
+    judge(copy, config, limit, env)
+}
+
+/// Sources rewritten so that every bug is inside, switched off. A test run turns one
+/// on through the environment variable `DET_BUG`, and nothing is compiled again.
+struct Switches {
+    texts: BTreeMap<PathBuf, String>,
+    numbers: Vec<Option<u32>>,
+}
+
+impl Switches {
+    fn none(bugs: &[Bug]) -> Switches {
+        Switches {
+            texts: BTreeMap::new(),
+            numbers: vec![None; bugs.len()],
+        }
+    }
+
+    fn number(&self, index: usize) -> Option<u32> {
+        self.numbers[index]
+    }
+}
+
+fn switchable(bug: &Bug) -> bool {
+    syntax::language(&copies::suffix(&bug.rel)) == Some(syntax::Language::Rust)
+}
+
+fn switches(bugs: &[Bug], allowed: &dyn Fn(usize) -> bool) -> Switches {
+    let mut found = Switches::none(bugs);
+    let mut by_file: BTreeMap<&Path, Vec<usize>> = BTreeMap::new();
+    for (index, bug) in bugs.iter().enumerate() {
+        if switchable(bug) && allowed(index) {
+            by_file.entry(&bug.rel).or_default().push(index);
+        }
+    }
+    for (rel, indexes) in by_file {
+        let original = &bugs[indexes[0]].original;
+        let sites = syntax::sites(syntax::Language::Rust, original, None);
+        let by_text: HashMap<String, &syntax::Site> = sites
+            .iter()
+            .map(|site| (syntax::seeded(original, site), site))
+            .collect();
+        let numbered: Vec<(u32, &syntax::Site)> = indexes
+            .iter()
+            .filter_map(|&index| Some((index as u32 + 1, *by_text.get(&bugs[index].text)?)))
+            .collect();
+        let (text, kept) = syntax::switched(original, &numbered);
+        if kept.is_empty() {
+            continue;
+        }
+        for number in kept {
+            found.numbers[number as usize - 1] = Some(number);
+        }
+        found.texts.insert(rel.to_path_buf(), text);
+    }
+    found
+}
+
+fn unswitchable_path(root: &Path) -> PathBuf {
+    root.join(".det").join("unswitchable.json")
+}
+
+fn unswitchable(root: &Path) -> BTreeSet<String> {
+    fs::read_to_string(unswitchable_path(root))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn switch_key(bug: &Bug) -> String {
+    files::hash(format!("{}\0{}", bug.rel.display(), bug.text).as_bytes())
+}
+
+/// The members of `candidates` that do not hold on their own, found by halving. Gives
+/// `None` when there are more than `most`: then something else is wrong.
+fn failing(
+    candidates: &[usize],
+    holds: &mut dyn FnMut(&[usize]) -> io::Result<bool>,
+    most: usize,
+) -> io::Result<Option<Vec<usize>>> {
+    let mut bad = Vec::new();
+    let (left, right) = candidates.split_at(candidates.len() / 2);
+    let mut pending = vec![left.to_vec(), right.to_vec()];
+    while let Some(group) = pending.pop() {
+        if group.is_empty() || holds(&group)? {
+            continue;
+        }
+        if let [only] = group.as_slice() {
+            bad.push(*only);
+            if bad.len() > most {
+                return Ok(None);
+            }
+            continue;
+        }
+        let (left, right) = group.split_at(group.len() / 2);
+        pending.extend([left.to_vec(), right.to_vec()]);
+    }
+    Ok(Some(bad))
+}
+
+fn put(path: &Path, text: &str) -> io::Result<()> {
+    if fs::read_to_string(path).ok().as_deref() == Some(text) {
+        return Ok(());
+    }
+    stamp::write(path, text)
+}
+
+/// Writes the switched sources into every copy. A seeded bug that does not compile
+/// would break the build for all of them, so those are found once, remembered, and
+/// seeded the plain way. With every switch off the checks must pass as before.
+fn switched_base(
+    root: &Path,
+    config: &Config,
+    bugs: &[Bug],
+    copies: &[PathBuf],
+) -> io::Result<Switches> {
+    let originals: BTreeMap<&Path, &str> = bugs
+        .iter()
+        .filter(|bug| switchable(bug))
+        .map(|bug| (bug.rel.as_path(), bug.original.as_str()))
+        .collect();
+    if !(config.compile_once && config.syntax_mutation) || originals.is_empty() {
+        return Ok(Switches::none(bugs));
+    }
+    let limit = Duration::from_secs(config.limits.check_seconds);
+    let write = |copy: &Path, switches: &Switches| -> io::Result<()> {
+        for (rel, original) in &originals {
+            let text = switches.texts.get(*rel).map_or(*original, String::as_str);
+            put(&copy.join(rel), text)?;
+        }
+        Ok(())
+    };
+    let first = &copies[0];
+    let builds = |switches: &Switches| -> io::Result<bool> {
+        write(first, switches)?;
+        let command = checks::command(config, "build").or_else(|| checks::command(config, "types"));
+        Ok(match command {
+            Some(command) => exec::run(&command, first, Some(limit), &[]).passed,
+            None => judge(first, config, limit, &[]) == Judged::Passed,
+        })
+    };
+    let mut known = unswitchable(root);
+    let good = |known: &BTreeSet<String>| {
+        switches(bugs, &|index| !known.contains(&switch_key(&bugs[index])))
+    };
+    let mut plan = good(&known);
+    if !builds(&plan)? {
+        let candidates: Vec<usize> = (0..bugs.len())
+            .filter(|index| plan.number(*index).is_some())
+            .collect();
+        let most = (candidates.len() / 20).max(8);
+        let mut holds = |group: &[usize]| builds(&switches(bugs, &|index| group.contains(&index)));
+        let Some(bad) = failing(&candidates, &mut holds, most)? else {
+            write(first, &Switches::none(bugs))?;
+            return Ok(Switches::none(bugs));
+        };
+        known.extend(bad.iter().map(|index| switch_key(&bugs[*index])));
+        fs::write(
+            unswitchable_path(root),
+            serde_json::to_string(&known).map_err(io::Error::other)?,
+        )?;
+        plan = good(&known);
+    }
+    write(first, &plan)?;
+    if judge(first, config, limit, &[]) != Judged::Passed {
+        write(first, &Switches::none(bugs))?;
+        return Ok(Switches::none(bugs));
+    }
+    copies::all(&copies[1..], &|copy| {
+        write(copy, &plan)?;
+        judge(copy, config, limit, &[]);
+        Ok(())
+    })?;
+    Ok(plan)
 }
 
 struct Found {
@@ -363,25 +538,37 @@ fn seed(
             focus_run(root, config, source, limit, &[]).is_some_and(|outcome| outcome.passed)
         })
         .collect();
-    let tried = |copy: &Path, bug: &Bug, limit: Duration| {
-        let focused = focused.contains(&root.join(&bug.rel));
-        copies::seeded(copy, bug, &bug.original, || {
-            verdict(root, copy, config, bug, focused, limit)
-        })
-    };
     copies::with_copies(root, (jobs as usize).max(1).min(bugs.len()), |copies| {
-        let first = copies::each(copies, bugs.len(), &|copy, index| {
+        let switches = switched_base(root, config, bugs, copies)?;
+        let switched = switches.numbers.iter().flatten().count();
+        store::log(
+            root,
+            phase,
+            json!({"seeding": "start", "bugs": bugs.len(), "switched": switched}),
+        )?;
+        let tried = |copy: &Path, index: usize, limit: Duration| -> io::Result<Judged> {
             let bug = &bugs[index];
-            let _ = store::log(root, phase, json!({"seeding": bug.label}));
-            tried(copy, bug, limit)
+            let focused = focused.contains(&root.join(&bug.rel));
+            let judged = |env: Env| verdict(root, copy, config, bug, focused, limit, env);
+            match switches.number(index) {
+                Some(number) => Ok(judged(&[("DET_BUG", number.to_string().as_str())])),
+                None => {
+                    let base = switches.texts.get(&bug.rel).unwrap_or(&bug.original);
+                    copies::seeded(copy, bug, base, || judged(&[]))
+                }
+            }
+        };
+        let first = copies::each(copies, bugs.len(), &|copy, index| {
+            let _ = store::log(root, phase, json!({"seeding": bugs[index].label}));
+            tried(copy, index, limit)
         })?;
         let mut found = Found {
             survivors: Vec::new(),
             timeouts: 0,
         };
-        for (bug, judged) in bugs.iter().zip(first) {
+        for (index, (bug, judged)) in bugs.iter().zip(first).enumerate() {
             let settled = match judged {
-                Judged::Slow => tried(&copies[0], bug, limit * 2)?,
+                Judged::Slow => tried(&copies[0], index, limit * 2)?,
                 other => other,
             };
             match settled {

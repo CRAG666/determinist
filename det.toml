@@ -10,6 +10,7 @@ test = "cargo test -q"
 types = "cargo check -q --all-targets"
 names = "cargo clippy -q --all-targets -- -D clippy::min_ident_chars -D clippy::disallowed_names"
 focus = "cargo test -q --test {stem}"
+build = "cargo check -q"
 conformance = "cargo run -q --bin conformance"
 static = "cargo fmt --check && cargo clippy -q --all-targets -- -D warnings"
 

@@ -50,7 +50,7 @@ impl Config {
     }
 
     pub fn extra_checks(&self) -> Vec<&str> {
-        const BUILT_IN: [&str; 8] = [
+        const BUILT_IN: [&str; 9] = [
             "spec",
             "test",
             "focus",
@@ -59,6 +59,7 @@ impl Config {
             "types",
             "names",
             "parse",
+            "build",
         ];
         self.checks
             .iter()
