@@ -1,10 +1,9 @@
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 
-const det = join(dirname(fileURLToPath(import.meta.url)), "..", "det");
+const det = process.env.DET_BIN ?? "det";
 
 function hook(name: string, event: object): Promise<{ blocked: boolean; reason: string }> {
   return new Promise((done) => {
@@ -35,7 +34,11 @@ export default function (pi: ExtensionAPI) {
     if (event.toolName !== "write" && event.toolName !== "edit") return;
     const path = resolve(ctx.cwd, (event.input as any).path);
     const tool_input = { file_path: path, content: proposed(path, event.input) };
-    const { blocked, reason } = await hook("guard", { cwd: ctx.cwd, tool_input });
+    const { blocked, reason } = await hook("guard", {
+      cwd: ctx.cwd,
+      tool_use_id: event.toolCallId,
+      tool_input,
+    });
     if (blocked) return { block: true, reason };
   });
 
@@ -45,6 +48,7 @@ export default function (pi: ExtensionAPI) {
     const file_path = edits ? resolve(ctx.cwd, (event.input as any).path) : undefined;
     const { blocked, reason } = await hook(edits ? "edited" : "shell", {
       cwd: ctx.cwd,
+      tool_use_id: event.toolCallId,
       tool_input: { file_path },
     });
     if (blocked) {

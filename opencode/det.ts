@@ -1,9 +1,7 @@
 import { spawn } from "node:child_process";
-import { realpathSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
 
-const det = join(dirname(realpathSync(fileURLToPath(import.meta.url))), "..", "det");
+const det = process.env.DET_BIN ?? "det";
 
 function hook(name: string, event: object): Promise<{ blocked: boolean; reason: string }> {
   return new Promise((done) => {
@@ -44,7 +42,11 @@ export default {
         throw new Error("[det] the patch tool is not checked: use the edit or write tool");
       }
       if (!edits(event.tool)) return;
-      const { blocked, reason } = await hook("guard", { cwd, tool_input: toolInput(event.input) });
+      const { blocked, reason } = await hook("guard", {
+        cwd,
+        tool_use_id: event.id,
+        tool_input: toolInput(event.input),
+      });
       if (blocked) throw new Error(reason);
     });
 
@@ -52,6 +54,7 @@ export default {
       if (edits(event.tool) && event.status !== "completed") return;
       const { blocked, reason } = await hook(edits(event.tool) ? "edited" : "shell", {
         cwd,
+        tool_use_id: event.id,
         tool_input: edits(event.tool) ? toolInput(event.input) : {},
       });
       if (blocked && event.result) {
