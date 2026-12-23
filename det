@@ -36,6 +36,7 @@ DEFAULT_LIMITS = {
     "check_seconds": 600,
     "session_seconds": 900,
     "disputes": 2,
+    "memory_gb": 6,
 }
 OPERATORS = (
     (" >= ", " > "),
@@ -433,7 +434,7 @@ class Project:
         extra_env: dict[str, str] | None = None,
     ) -> tuple[bool, str, bool]:
         process = subprocess.Popen(
-            command,
+            self.bounded(command),
             shell=True,
             cwd=self.root,
             text=True,
@@ -452,6 +453,15 @@ class Project:
             kill_group(process)
             raise
         return process.returncode == 0, output, False
+
+    def bounded(self, command: str) -> str:
+        if not shutil.which("systemd-run"):
+            return command
+        memory = f"MemoryMax={self.limits['memory_gb']}G"
+        return shlex.join(
+            ["systemd-run", "--user", "--scope", "--quiet", "-p", memory]
+            + ["-p", "MemorySwapMax=0", "sh", "-c", command]
+        )
 
     def tests_pass(self, timeout: float | None = None) -> tuple[bool, str, bool]:
         if not self.files("tests"):
@@ -618,7 +628,7 @@ class Project:
             )
         initial, steps = self.spec_graph()
         process = subprocess.Popen(
-            self.command("conformance"),
+            self.bounded(self.command("conformance")),
             shell=True,
             cwd=self.root,
             text=True,

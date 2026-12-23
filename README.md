@@ -76,6 +76,7 @@ attempts = 3                      # failed checks per session before edits are b
 step_lines = 80                   # lines of code a green phase may change, net
 output_lines = 30                 # lines of a failing check shown to the model
 disputes = 2                      # times per cycle a green session may send a test back to red
+memory_gb = 6                     # memory each check and session may use; needs systemd
 ```
 
 `spec` and `test` are required: every project starts in the spec phase. Any other name under `[check]` is an extra check, for what a TLA+ spec cannot model: screenshots, known-answer vectors, an accuracy threshold, a contract test. Extra checks run with the tests in red, green and refactor, in the order they are written, and each seeded bug is run against them too, so keep them fast. Without `conformance` the code is checked by tests and seeded bugs alone. A file that matches no glob cannot be edited with the edit tools; list under `free` the ones the agent may edit in any phase. The Elixir equivalent is in `examples/library_ex/det.toml`.
