@@ -198,9 +198,6 @@ fn modified_seconds(path: &Path) -> io::Result<u64> {
 
 fn write_stamped(path: &Path, text: &str) -> io::Result<()> {
     let before = modified_seconds(path)?;
-    while seconds(SystemTime::now())? <= modified_seconds(path)? {
-        thread::sleep(Duration::from_millis(5));
-    }
     fs::write(path, text)?;
     while modified_seconds(path)? <= before {
         thread::sleep(Duration::from_millis(5));

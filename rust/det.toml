@@ -1,6 +1,7 @@
 spec = ["spec/*"]
 tests = ["tests/**/*.rs"]
 src = ["src/**/*.rs"]
+constants = ["src/constants.rs"]
 fix = "cargo fmt"
 
 [check]
@@ -15,7 +16,7 @@ static = "cargo fmt --check && cargo clippy -q --all-targets -- -D warnings"
 "cargo --version" = "cargo 1.100.1 (3acc79c0c 2026-11-05) (Arch Linux rust 1:1.100.1-2)"
 
 [agent]
-command = "claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /home/user/.cache/detwork/plugin2 --output-format json"
+command = "claude -p {prompt} --model haiku --effort {effort} --permission-mode auto --plugin-dir /home/user/.cache/detwork/plugin3 --output-format json"
 efforts = ["low", "medium", "high"]
 
 [agent.phase_efforts]
