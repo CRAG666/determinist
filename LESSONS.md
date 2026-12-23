@@ -96,6 +96,17 @@ The owner approved all three on 2026-12-23; they are part of the next version, n
 | Nothing verifies the orchestrator's contracts. | The TLA+ spec goes through seeded bugs; a task file goes through nothing. A wrong contract is verified with great rigour. | Make the example tables of a contract executable: `det` turns them into tests before any session starts, so a contradiction shows in seconds and not after a dispute. |
 | The orchestrator's cost is not counted. | The cost table below holds only the Haiku sessions. Writing 19 contracts, watching runs and merging branches was done by the expensive model and was not measured; it is surely several times more. | Log the orchestrator's tokens next to the workers', and report the total. That is the number to bring down. |
 
+## Found while implementing these lessons
+
+Kept apart on purpose: these go into one more round after the plan above is done.
+
+| Problem | Evidence | Change |
+|---|---|---|
+| An agent left a scratch test behind. | Task 20 ended with `tests/zz_debug.rs` among the accepted tests. Nothing asks what a test file is for. | In refactor, report test files that hold no test of a listed behaviour, and let the person drop them. |
+| A gate that is compiling looks dead. | The Rust det printed nothing for the first minutes of each phase 2 run while the first check built the crate. | Print the check's name when it starts, not only when it ends. |
+| The tool that drives a project has to be frozen by hand. | To use the Rust det on its own source, a copy of the binary and of the hooks was made in a separate directory, so that rebuilding the crate could not change the tool in the middle of a run. | A `det` that is installed once and versioned: the run records which build drove it. |
+| A constant with no observable effect stalls a task. | Task 20: the bug `5` → `6` in a five-millisecond wait survived two refactor sessions of 20 minutes each. No test can tell five milliseconds from six. | Covered by the constants file in the plan; until then the only way out is to rewrite the line without a number. |
+
 ## Cost so far
 
 | Task | Sessions | Output tokens | Cost | Disputes | Survivors |
