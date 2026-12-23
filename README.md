@@ -1,9 +1,9 @@
-# det – deterministic gates for coding agents
+# det - deterministic gates for coding agents
 
 A coding agent says the work is done. `det` makes it prove it.
 
-`det` wraps Claude Code, opencode or pi in a cycle of four phases – **spec, red, green,
-refactor** – and decides when each phase is complete with commands and exit codes: a
+`det` wraps Claude Code, opencode or pi in a cycle of four phases - **spec, red, green,
+refactor** - and decides when each phase is complete with commands and exit codes: a
 TLA+ model checker, the tests, a strict type check, a naming lint and bugs seeded on
 purpose. The model never grades its own work, and "is anything missing?" is a count,
 not an opinion.
@@ -51,9 +51,9 @@ source.
 |---|---|
 | The port, under the Python `det` | 19 tasks, 102 Haiku sessions, 1 085 705 output tokens, **$1.67** |
 | The next ten tasks, under the Rust `det` on its own source | 50 Haiku sessions, **$0.69** |
-| The crate today | 30 modules, 6 304 lines of code; 72 test files, 18 021 lines, TESTS_ROW tests, all passing |
+| The crate today | 30 modules, 6 304 lines of code; 72 test files, 18 021 lines, 1 117 tests, all passing |
 | End-to-end acceptance | 116 of 116 checks on two example projects (Python and Elixir) and a scripted agent |
-| Seeding every bug in this crate | SEEDING_ROW |
+| Seeding every bug in this crate | 1 470 bugs. 1 046 of them (71%) go into one build and are switched on one at a time, with no recompilation; the other 424 are seeded the plain way |
 
 The port, task by task:
 
@@ -182,8 +182,8 @@ efforts = ["low", "medium", "high"]
 
 `spec`, `test`, `types` and `names` are required. `types` and `names` take a command
 or `false`; leaving one out is an error that names the usual command for the language.
-Any other key under `[check]` is a check of your own – screenshots, known-answer
-vectors, a fuzzer with a fixed seed – and runs with the tests.
+Any other key under `[check]` is a check of your own - screenshots, known-answer
+vectors, a fuzzer with a fixed seed - and runs with the tests.
 
 Complete projects: [`examples/library_py`](examples/library_py) and
 [`examples/library_ex`](examples/library_ex).
@@ -201,22 +201,22 @@ leaves the failure exactly as it was.
 $ det run          # Claude Haiku builds examples/library_py from its spec and tests
 [det] spec: ok
 [det] spec mutation: ok, 22 bugs seeded in the spec, all detected
-[det] phase: red – only tests can be edited
+[det] phase: red - only tests can be edited
 [det] test: failed
-[det] red: the checks fail, as they should – the tests ask for code that is not there yet
-[det] phase: green – only src can be edited
-[det] green: the checks fail – starting a session at effort low
-[det] green: session at effort low – 18 s, 5 turns, 3058 output_tokens, …, 0.007 cost_usd
+[det] red: the checks fail, as they should - the tests ask for code that is not there yet
+[det] phase: green - only src can be edited
+[det] green: the checks fail - starting a session at effort low
+[det] green: session at effort low - 18 s, 5 turns, 3058 output_tokens, …, 0.007 cost_usd
 [det] test: ok
 [det] conformance: ok, 265 of 265 spec states reached
 [det] types: ok
-[det] phase: refactor – only src or tests can be edited
+[det] phase: refactor - only src or tests can be edited
 [det] static: ok
 [det] names: ok
 [det] mutation: ok, 63 bugs seeded in all the code, all detected
-[det] phase: red – only tests can be edited
-[det] red: nothing fails: write a failing test first – starting a session at effort low
-[det] red: session at effort low – 33 s, 6 turns, 5198 output_tokens, …, 0.0087 cost_usd
+[det] phase: red - only tests can be edited
+[det] red: nothing fails: write a failing test first - starting a session at effort low
+[det] red: session at effort low - 33 s, 6 turns, 5198 output_tokens, …, 0.0087 cost_usd
 [det] the new tests already pass: nothing to implement
 [det] mutation: ok, 0 bugs seeded in the changed lines, all detected
 [det] complete: 2 sessions, 8256 output tokens, $0.0157
@@ -310,12 +310,12 @@ $ reader samples/graph.dot | head -1
 
 ## Documents
 
-- [`LESSONS.md`](LESSONS.md) – what building `det` with `det` showed, with the evidence and the cost of every task.
-- [`docs/configuration.md`](docs/configuration.md) – every key of `det.toml`.
-- [`docs/spec-patterns.md`](docs/spec-patterns.md) – writing TLA+ that survives seeded bugs.
-- [`skills/determinist/SKILL.md`](skills/determinist/SKILL.md) – what a worker agent is told.
-- [`skills/determinist-orchestrator/SKILL.md`](skills/determinist-orchestrator/SKILL.md) – how to write the spec and the contracts.
-- [`tasks/`](tasks) – the 32 contracts this crate was built from.
+- [`LESSONS.md`](LESSONS.md) - what building `det` with `det` showed, with the evidence and the cost of every task.
+- [`docs/configuration.md`](docs/configuration.md) - every key of `det.toml`.
+- [`docs/spec-patterns.md`](docs/spec-patterns.md) - writing TLA+ that survives seeded bugs.
+- [`skills/determinist/SKILL.md`](skills/determinist/SKILL.md) - what a worker agent is told.
+- [`skills/determinist-orchestrator/SKILL.md`](skills/determinist-orchestrator/SKILL.md) - how to write the spec and the contracts.
+- [`tasks/`](tasks) - the 32 contracts this crate was built from.
 
 ## Licence
 
