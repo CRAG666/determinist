@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use serde_json::json;
 
+use crate::behaviours;
 use crate::config::Config;
+use crate::examples;
 use crate::exec;
 use crate::files;
 use crate::gates::{self, Verdict};
@@ -16,6 +18,7 @@ use crate::session::{self, Brief};
 use crate::state::{self, Event, Phase, State, editable};
 
 use crate::store;
+use crate::taskfile;
 use crate::verify;
 
 pub struct Setup<'a> {
@@ -95,6 +98,12 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
     if !root.join(task).is_file() {
         return refuse(out, format!("there is no task file at {task}"));
     }
+    taskfile::remember(root, task)?;
+    let task_text = fs::read_to_string(root.join(task))?;
+    if let Some(message) = examples::contradictions(&examples::parse(&task_text)).first() {
+        return refuse(out, message);
+    }
+    let behaved = !behaviours::listed(&task_text).is_empty();
     let socket = root.join(".det").join("socket");
     if agent.sandbox {
         if !on_path("bwrap") {
@@ -162,7 +171,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 }
             }
             Verdict::Fail(reason) => {
-                if reason == "nothing fails: write a failing test first" && level > 0 {
+                if reason == "nothing fails: write a failing test first" && (behaved || level > 0) {
                     return complete(out, sessions, tokens, cost);
                 }
                 let efforts = agent
@@ -189,7 +198,7 @@ fn drive(setup: &Setup, out: &mut dyn Write) -> io::Result<i32> {
                 )?;
                 let mut report = gate.lines.clone();
                 report.push(reason);
-                let lines = (config.limits.step_lines as usize)
+                let lines = (taskfile::step_limit(root, config) as usize)
                     .saturating_sub(verify::green_lines(root, config, None))
                     as u32;
                 let prompt = session::prompt(&Brief {

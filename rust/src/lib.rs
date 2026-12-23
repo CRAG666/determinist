@@ -17,6 +17,7 @@ pub mod seeding;
 pub mod session;
 pub mod state;
 pub mod store;
+pub mod taskfile;
 pub mod tla;
 pub mod verify;
 pub mod worktasks;
