@@ -39,22 +39,22 @@ fn rel(root: &Path, path: &Path) -> Option<String> {
     path.strip_prefix(root).ok()?.to_str().map(str::to_owned)
 }
 
-fn all_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
+fn all_files(directory: &Path, found: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(directory) else {
         return;
     };
     for entry in entries.flatten() {
         let path = entry.path();
         match entry.file_type() {
-            Ok(t) if t.is_dir() => all_files(&path, out),
-            Ok(t) if t.is_file() => out.push(path),
+            Ok(file_type) if file_type.is_dir() => all_files(&path, found),
+            Ok(file_type) if file_type.is_file() => found.push(path),
             _ => {}
         }
     }
 }
 
 fn order(root: &Path, mut paths: Vec<PathBuf>) -> Vec<PathBuf> {
-    paths.sort_by_key(|p| rel(root, p));
+    paths.sort_by_key(|path| rel(root, path));
     paths.dedup();
     paths
 }
@@ -82,7 +82,7 @@ pub fn files(root: &Path, patterns: &[String]) -> Vec<PathBuf> {
     all_files(root, &mut all);
     let found = all
         .into_iter()
-        .filter(|p| rel(root, p).is_some_and(|r| set.is_match(&r)))
+        .filter(|path| rel(root, path).is_some_and(|name| set.is_match(&name)))
         .collect();
     order(root, found)
 }
@@ -96,20 +96,20 @@ pub fn digest(root: &Path, patterns: &[String]) -> String {
     hasher
         .finalize()
         .iter()
-        .map(|b| format!("{b:02x}"))
+        .map(|byte| format!("{byte:02x}"))
         .collect()
 }
 
 pub fn guarded(root: &Path, globs: &Globs) -> Vec<PathBuf> {
-    let mut out = Vec::new();
+    let mut guarded_paths = Vec::new();
     let toml = root.join("det.toml");
     if toml.is_file() {
-        out.push(toml);
+        guarded_paths.push(toml);
     }
     for patterns in [&globs.spec, &globs.tests, &globs.src] {
-        out.extend(files(root, patterns));
+        guarded_paths.extend(files(root, patterns));
     }
-    out
+    guarded_paths
 }
 
 fn sealed_of(root: &Path, path: &Path) -> Option<PathBuf> {
@@ -127,7 +127,7 @@ fn copy_sealed(root: &Path, path: &Path) -> io::Result<()> {
         return Ok(());
     }
     match fs::remove_file(&dest) {
-        Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
         _ => Ok(()),
     }
 }
@@ -137,7 +137,7 @@ pub fn seal(root: &Path, globs: &Globs, only: Option<&Path>) -> io::Result<()> {
         Some(path) => copy_sealed(root, path),
         None => {
             match fs::remove_dir_all(root.join(".det/sealed")) {
-                Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
+                Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(error),
                 _ => {}
             }
             for path in guarded(root, globs) {
@@ -153,7 +153,7 @@ fn is_sealed(root: &Path, path: &Path) -> bool {
         return false;
     };
     match (fs::read(path), fs::read(sealed)) {
-        (Ok(a), Ok(b)) => a == b,
+        (Ok(actual), Ok(expected)) => actual == expected,
         _ => false,
     }
 }
@@ -170,7 +170,7 @@ pub fn unsealed(root: &Path, globs: &Globs) -> Vec<PathBuf> {
     }
     order(root, candidates)
         .into_iter()
-        .filter(|p| !is_sealed(root, p))
+        .filter(|path| !is_sealed(root, path))
         .collect()
 }
 
@@ -183,7 +183,7 @@ pub fn restore(root: &Path, globs: &Globs) -> io::Result<Vec<String>> {
             fs::create_dir_all(rejected.parent().unwrap_or(root))?;
             fs::copy(&path, &rejected)?;
         }
-        match sealed_of(root, &path).filter(|s| s.is_file()) {
+        match sealed_of(root, &path).filter(|candidate| candidate.is_file()) {
             Some(sealed) => {
                 fs::create_dir_all(path.parent().unwrap_or(root))?;
                 stamp::write(&path, &fs::read_to_string(&sealed)?)?;

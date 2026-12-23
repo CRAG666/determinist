@@ -23,8 +23,9 @@ pub fn limit_memory(memory_gb: Option<u64>) {
 
 fn limited(command: &str) -> String {
     let memory = *LIMIT.lock().unwrap();
-    let systemd = env::var_os("PATH")
-        .is_some_and(|path| env::split_paths(&path).any(|dir| dir.join("systemd-run").is_file()));
+    let systemd = env::var_os("PATH").is_some_and(|path| {
+        env::split_paths(&path).any(|directory| directory.join("systemd-run").is_file())
+    });
     bound(command, memory, systemd)
 }
 
@@ -43,10 +44,11 @@ pub fn run_coded(
     let command = limited(command);
     let (reader, writer) = match std::io::pipe() {
         Ok(pipe) => pipe,
-        Err(e) => return (failed(e.to_string()), None),
+        Err(error) => return (failed(error.to_string()), None),
     };
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c")
+    let mut process = Command::new("sh");
+    process
+        .arg("-c")
         .arg(command)
         .current_dir(cwd)
         .env("PYTHONHASHSEED", "0")
@@ -58,14 +60,14 @@ pub fn run_coded(
         .process_group(0);
     let errors = match writer.try_clone() {
         Ok(copy) => copy,
-        Err(e) => return (failed(e.to_string()), None),
+        Err(error) => return (failed(error.to_string()), None),
     };
-    cmd.stdout(writer).stderr(errors);
-    let mut child = match cmd.spawn() {
+    process.stdout(writer).stderr(errors);
+    let mut child = match process.spawn() {
         Ok(child) => child,
-        Err(e) => return (failed(e.to_string()), None),
+        Err(error) => return (failed(error.to_string()), None),
     };
-    drop(cmd);
+    drop(process);
 
     let group = child.id() as libc::pid_t;
     let (done, exited) = mpsc::channel::<std::io::Result<ExitStatus>>();
@@ -110,10 +112,10 @@ fn failed(output: String) -> Outcome {
 pub fn bound(command: &str, memory_gb: Option<u64>, systemd: bool) -> String {
     match memory_gb {
         None => command.to_string(),
-        Some(gb) if systemd => format!(
-            "systemd-run --user --scope --quiet -p MemoryMax={gb}G -p MemorySwapMax=0 sh -c {}",
+        Some(gigabytes) if systemd => format!(
+            "systemd-run --user --scope --quiet -p MemoryMax={gigabytes}G -p MemorySwapMax=0 sh -c {}",
             crate::session::quote(command)
         ),
-        Some(gb) => format!("ulimit -v {}; {command}", gb * 1_048_576),
+        Some(gigabytes) => format!("ulimit -v {}; {command}", gigabytes * 1_048_576),
     }
 }

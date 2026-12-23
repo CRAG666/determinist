@@ -26,14 +26,15 @@ pub fn start(root: &Path, name: &str) -> Result<PathBuf, String> {
     )?;
     let from = root.join(".det");
     if from.is_dir() {
-        copy_tree(&from, &checkout.join(&inside).join(".det"), true).map_err(|e| e.to_string())?;
+        copy_tree(&from, &checkout.join(&inside).join(".det"), true)
+            .map_err(|error| error.to_string())?;
     }
     Ok(checkout.join(inside))
 }
 
 pub fn accept(root: &Path, config: &Config, name: &str) -> Result<(), String> {
     let initial = read(root)
-        .map_err(|e| e.to_string())?
+        .map_err(|error| error.to_string())?
         .ok_or_else(|| "the project has no det state yet".to_string())?;
     let (top, _) = top_and_inside(root)?;
     let checkout = checkout_of(&top, name);
@@ -48,14 +49,14 @@ pub fn accept(root: &Path, config: &Config, name: &str) -> Result<(), String> {
             merged.output.trim()
         ));
     }
-    record_verified(root, config).map_err(|e| e.to_string())?;
+    record_verified(root, config).map_err(|error| error.to_string())?;
     let tests_digest = digest(root, &config.tests);
     update(
         root,
         || initial,
         |record| record.tests_digest = tests_digest,
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|error| error.to_string())?;
     checked(
         &top,
         &format!(
@@ -69,9 +70,9 @@ pub fn accept(root: &Path, config: &Config, name: &str) -> Result<(), String> {
 
 fn valid_name(name: &str) -> bool {
     !name.is_empty()
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')
+        && name.chars().all(|character| {
+            character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-'
+        })
 }
 
 fn checkout_of(top: &Path, name: &str) -> PathBuf {
@@ -81,11 +82,11 @@ fn checkout_of(top: &Path, name: &str) -> PathBuf {
 
 fn top_and_inside(root: &Path) -> Result<(PathBuf, PathBuf), String> {
     let text = checked(root, "rev-parse --show-toplevel")?;
-    let top = fs::canonicalize(text.trim()).map_err(|e| e.to_string())?;
-    let root = fs::canonicalize(root).map_err(|e| e.to_string())?;
+    let top = fs::canonicalize(text.trim()).map_err(|error| error.to_string())?;
+    let root = fs::canonicalize(root).map_err(|error| error.to_string())?;
     let inside = root
         .strip_prefix(&top)
-        .map_err(|e| e.to_string())?
+        .map_err(|error| error.to_string())?
         .to_path_buf();
     Ok((top, inside))
 }
@@ -98,7 +99,11 @@ fn copy_tree(from: &Path, to: &Path, top: bool) -> io::Result<()> {
     for entry in fs::read_dir(from)? {
         let entry = entry?;
         let name = entry.file_name();
-        if top && name.to_str().is_some_and(|n| LEFT_OUT.contains(&n)) {
+        if top
+            && name
+                .to_str()
+                .is_some_and(|file_name| LEFT_OUT.contains(&file_name))
+        {
             continue;
         }
         copy_tree(&entry.path(), &to.join(&name), false)?;
@@ -106,12 +111,12 @@ fn copy_tree(from: &Path, to: &Path, top: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn git(dir: &Path, command: &str) -> Outcome {
-    run(&format!("git {command}"), dir, None, &[])
+fn git(directory: &Path, command: &str) -> Outcome {
+    run(&format!("git {command}"), directory, None, &[])
 }
 
-fn checked(dir: &Path, command: &str) -> Result<String, String> {
-    let outcome = git(dir, command);
+fn checked(directory: &Path, command: &str) -> Result<String, String> {
+    let outcome = git(directory, command);
     if outcome.passed {
         Ok(outcome.output)
     } else {
