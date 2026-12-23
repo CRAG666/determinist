@@ -108,9 +108,26 @@ The owner approved all three on 2026-12-23; they are part of the next version, n
 | 06 files and sealing | 5 | 65 043 | $0.083 | 0 | 2 |
 | 07 running commands | 5 | 52 947 | $0.074 | 0 | 2 |
 | 08 session prompt, sandbox, usage | 10 | 52 245 | $0.092 | 0 | 3 |
+| 09 state on disk | 4 | 16 227 | $0.033 | 0 | 1 |
+| 10 running a project's checks | 3 | 29 121 | $0.045 | 0 | 0 |
+| 11 the seeding loop | 5 | 71 494 | $0.093 | 0 | 3 |
+| 12 the edit guard | 3 | 15 715 | $0.027 | 0 | 0 |
+| 13 the relay | 3 | 14 324 | $0.022 | 0 | 0 |
+| 14 verifying a cycle | 4 | 69 985 | $0.084 | 1 | 0 |
+| 15 the gates | 5 | 76 750 | $0.096 | 0 | 1 |
+| 16 the commands | 4 | 43 132 | $0.076 | 0 | 0 |
+| 17 the hooks | 6 | 91 607 | $0.163 | 0 | 3 |
+| 18 det run | 6 | 130 162 | $0.196 | 0 | 2 |
+| 19 the det program | 6 | 111 733 | $0.196 | 0 | 3 |
+| **Total** | **102** | **1 085 705** | **$1.67** | | |
 
-Tasks 04 to 08 ran at the same time, each in its own git worktree. After merging them
-the crate has 1 431 lines of code, 2 784 lines of tests and 254 passing tests.
+The 19 tasks took 102 Haiku sessions. The crate they produced has 19 modules, about
+3 500 lines of code and 592 passing tests. The table counts the workers only: the
+orchestrator's tokens were not measured. Sessions for a task that was restarted after an
+interruption are counted when their output was kept.
+
+Tasks 04 to 08, then 09 to 13, then 16 to 18 ran at the same time, each in its own git
+worktree.
 
 ## Open questions
 
