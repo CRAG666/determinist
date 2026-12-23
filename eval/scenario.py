@@ -371,6 +371,9 @@ def orchestration(parent: Path) -> bool:
             'efforts = ["low", "medium"]\n'
         )
     (work / project["src"]).unlink()
+    (work / "TASK.md").write_text(
+        "Build the library that spec/Library.tla specifies.\n"
+    )
 
     session.expect(
         "run: wrong at low effort, right at medium → completes", session.det("run") == 0

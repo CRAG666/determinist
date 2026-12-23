@@ -39,13 +39,16 @@ def make_app() -> Application:
             case "DELETE", ["loans", member, isbn]:
                 library = give_back(library, member, isbn)
                 return 204, {}
-        return 404, {"error": "not_found"}
+            case _:
+                return 404, {"error": "not_found"}
 
     def app(environ: WSGIEnvironment, start_response: StartResponse) -> Iterable[bytes]:
         path = environ["PATH_INFO"].split("/")[1:]
         length = int(environ.get("CONTENT_LENGTH") or 0)
         try:
-            body = json.loads(environ["wsgi.input"].read(length)) if length else {}
+            body: dict[str, Any] = (
+                json.loads(environ["wsgi.input"].read(length)) if length else {}
+            )
             status, payload = route(environ["REQUEST_METHOD"], path, body)
         except Rejected as rejection:
             status, payload = 409, {"error": str(rejection)}
